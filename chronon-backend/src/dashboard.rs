@@ -751,6 +751,19 @@ mod attention_tests {
     }
 
     #[test]
+    fn attention_paused_without_a_pause_record_still_listed_sad() {
+        let mut paused = job("export-weekly-report", "0 9 * * 1");
+        paused.enabled = false;
+        let attention = attention_from(&[paused], &[], &HashMap::new(), now(), TICK);
+        assert_eq!(attention.items.len(), 1);
+        assert_eq!(attention.items[0].kind, AttentionKind::Paused);
+        assert_eq!(
+            attention.items[0].detail,
+            "It won't run until someone resumes it."
+        );
+    }
+
+    #[test]
     fn attention_missed_run_past_one_tick_happy() {
         let mut late = job("nightly-thumbnails", "0 2 * * *");
         late.next_run_at = Some(at(24, 2, 0));
