@@ -16,6 +16,11 @@ use super::{Attention, ComingUpRun, DashboardChartSeries, DashboardStats, RunSum
 #[cfg(feature = "ssr")]
 const DASHBOARD_RUN_SCAN: usize = 5000;
 
+/// Paused jobs per dashboard load that get a pause-record lookup. Each lookup reads that
+/// job's whole revision history, so the rest show as paused without who.
+#[cfg(feature = "ssr")]
+const ATTENTION_PAUSE_LOOKUPS: usize = 20;
+
 /// The jobs the reader can view and their newest runs; everything else stays hidden.
 #[cfg(feature = "ssr")]
 async fn viewable_jobs_and_runs(
@@ -56,7 +61,8 @@ pub async fn get_dashboard_stats() -> Result<DashboardStats, ServerFnError> {
 }
 
 /// The dashboard's Needs attention list: jobs whose last run failed (retries folded in),
-/// paused jobs with who paused them, and jobs that missed a run.
+/// paused jobs with who paused them (for the first [`ATTENTION_PAUSE_LOOKUPS`]), and jobs
+/// that missed a run.
 #[uf_product_macros::server]
 pub async fn get_attention() -> Result<Attention, ServerFnError> {
     let ctx = higgs::Higgs::from_request().await?;
@@ -68,11 +74,16 @@ pub async fn get_attention() -> Result<Attention, ServerFnError> {
     let now = chrono::Utc::now();
 
     // Who paused each paused job comes from its revisions, by display name where known.
+    // Past the cap a paused job gets no record and reads as paused without who.
     let valence = ctx
         .valence()
         .map_err(|e| ServerFnError::new(e.to_string()))?;
     let mut pauses = std::collections::HashMap::new();
-    for job in jobs.iter().filter(|j| !j.enabled) {
+    for job in jobs
+        .iter()
+        .filter(|j| !j.enabled)
+        .take(ATTENTION_PAUSE_LOOKUPS)
+    {
         let revisions: Vec<_> = backend
             .list_revisions(&job.job_id)
             .await
