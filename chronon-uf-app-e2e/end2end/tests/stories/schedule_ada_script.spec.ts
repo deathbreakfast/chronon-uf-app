@@ -11,7 +11,9 @@ test.describe("story: Schedule Ada's thumbnail script", () => {
     );
     const row = page
       .getByTestId("chronon-scripts-data-table")
-      .getByRole("row", { name: new RegExp(seeded.fixtures.thumbnails_script_name) });
+      .getByRole("row")
+      .filter({ hasText: seeded.fixtures.thumbnails_script_name })
+      .first();
     await expect(row).toContainText("Makes thumbnails for new uploads.", { timeout: 60_000 });
     await expect(row).toContainText("bucket (text), max_width (whole number)");
     await expect(row.getByTestId("scripts-used-by-cell")).toContainText(seeded.fixtures.thumbnails_job_name);

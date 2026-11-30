@@ -14,7 +14,9 @@ test.describe("story: Look around Chronon on his first day", () => {
 
     const row = page
       .getByTestId("chronon-jobs-data-table")
-      .getByRole("row", { name: new RegExp(seeded.fixtures.job_name) });
+      .getByRole("row")
+      .filter({ hasText: seeded.fixtures.job_name })
+      .first();
     await expect(row.getByTestId("jobs-your-access")).toHaveText("No access", { timeout: 60_000 });
     await openChronon(page, `/chronon/jobs/${encodeURIComponent(seeded.fixtures.job_id)}`);
     const denied = page.getByTestId("access-denied").first();

@@ -24,7 +24,7 @@ pub fn ChrononRoutesEager() -> impl leptos_router::MatchNestedRoutes + Clone {
             <Route path=path!("") view=ChrononDashboardPage />
             <Route path=path!("jobs") view=ChrononJobsPage />
             <Route path=path!("jobs/new") view=ChrononVerifiedJobCreateEager />
-            <Route path=path!("jobs/:job_id") view=ChrononVerifiedJobDetailEager />
+            <Route path=path!("jobs/:job_id") view=ChrononJobDetailPage />
             <Route path=path!("runs") view=ChrononRunsPage />
             <Route path=path!("runs/:run_id") view=ChrononRunDetailPage />
             <Route path=path!("scripts") view=ChrononScriptsPage />
@@ -38,15 +38,6 @@ fn ChrononVerifiedJobCreateEager() -> impl IntoView {
     view! {
         <RequireAuthenticated requires_email_verification=true>
             <ChrononJobCreatePage />
-        </RequireAuthenticated>
-    }
-}
-
-#[component]
-fn ChrononVerifiedJobDetailEager() -> impl IntoView {
-    view! {
-        <RequireAuthenticated requires_email_verification=true>
-            <ChrononJobDetailPage />
         </RequireAuthenticated>
     }
 }

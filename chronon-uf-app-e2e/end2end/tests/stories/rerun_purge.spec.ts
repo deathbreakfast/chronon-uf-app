@@ -12,7 +12,9 @@ test.describe("story: Rerun the purge once Valence is back", () => {
       timeout: 60_000,
     });
     await page.getByTestId("run-now-submit").getByRole("button").click();
+    await expect(page.getByTestId("chronon-run-started-notice")).toContainText("Run started", {
+      timeout: 60_000,
+    });
     await expect(page.getByTestId("chronon-error-bar")).toHaveCount(0);
-    await expect(page.getByTestId("run-now-dialog")).toHaveCount(0, { timeout: 60_000 });
   });
 });

@@ -21,7 +21,9 @@ test.describe("pw-chronon-timestamps", () => {
     await openChronon(page, "/chronon/jobs");
     const row = page
       .getByTestId("chronon-jobs-data-table")
-      .getByRole("row", { name: new RegExp(seeded.fixtures.purge_job_name) });
+      .getByRole("row")
+      .filter({ hasText: seeded.fixtures.purge_job_name })
+      .first();
     await expect(row.getByTestId("jobs-last-run-cell").locator("time[datetime]")).toBeAttached({
       timeout: 60_000,
     });

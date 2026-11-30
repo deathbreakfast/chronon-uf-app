@@ -35,7 +35,10 @@ test.describe("pw-chronon-schedule", () => {
       timeout: 60_000,
     });
     await expect(page.getByTestId("schedule-card-sentence")).toHaveText("Every day at 04:00 UTC");
-    await expect(page.getByTestId("schedule-card-next-runs")).toContainText("04:00");
+    await expect(page.getByTestId("schedule-card-next-runs").locator("time").first()).toHaveAttribute(
+      "datetime",
+      /T04:00/,
+    );
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForHydrated(page);
