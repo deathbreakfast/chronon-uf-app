@@ -3,7 +3,7 @@ use orbital::components::{
     Body1, Body1Strong, Caption1, Card, CardContent, CardHeader, CardSectionBorder, SpacingSize,
     Subtitle2,
 };
-use orbital::primitives::{Flex, FlexAlign, Grid, GridConfig, GridItem, Link};
+use orbital::primitives::{Flex, FlexAlign, Grid, GridConfig, GridItem, Link, Timestamp};
 
 use crate::components::RunStatusBadge;
 use crate::server::{get_run_attempts, RunAttempt};
@@ -68,7 +68,7 @@ fn AttemptRow(attempt: RunAttempt, current: String) -> impl IntoView {
             </Flex>
             </div>
         </GridItem>
-        <GridItem><Body1>{crate::utils::format_started_at(&attempt.started_at)}</Body1></GridItem>
+        <GridItem><Timestamp value=attempt.started_at.clone() /></GridItem>
         <GridItem><RunStatusBadge status=attempt.result /></GridItem>
         <GridItem><Body1>{duration}</Body1></GridItem>
     }

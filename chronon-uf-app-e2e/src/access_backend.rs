@@ -18,8 +18,8 @@ use gauge::types::{
     PrincipalRefDto,
 };
 use uf_product::access::{
-    AccessEntry, AccessError, AccessView, PrincipalKind, PrincipalRef, PrincipalResults, RequestId,
-    ResourceAccessBackend, ResourceRef, Role,
+    owned_resource_ids, AccessEntry, AccessError, AccessView, PrincipalKind, PrincipalRef,
+    PrincipalResults, RequestId, ResourceAccessBackend, ResourceRef, Role,
 };
 use valence::Valence;
 
@@ -349,6 +349,71 @@ impl ResourceAccessBackend for GaugeResourceAccess {
         first
             .map(RequestId)
             .ok_or_else(|| backend_err("send the request", "you already have this access"))
+    }
+
+    /// Jobs the actor, or a group they're in, is an Owner or Can edit on.
+    ///
+    /// Gauge shows a job's rows only to its maintainers, so a reader who sees them gets the
+    /// shared rule ([`owned_resource_ids`], which leaves out the Chronon admins' default
+    /// ownership). A reader who can't see them yet holds Edit got it from a grant of their
+    /// own or their team's: the default owner group always comes with Maintain.
+    async fn owned_by(&self, actor: &PrincipalRef, kind: &str) -> Result<Vec<String>, AccessError> {
+        if kind != CHRONON_JOB_KIND {
+            return Ok(Vec::new());
+        }
+        let v = session().await?;
+        let me = actor.id.trim_start_matches("user:").to_string();
+        let mut principals = vec![
+            PrincipalRef {
+                kind: PrincipalKind::User,
+                id: me.clone(),
+                label: actor.label.clone(),
+            },
+            PrincipalRef {
+                kind: PrincipalKind::User,
+                id: format!("user:{me}"),
+                label: actor.label.clone(),
+            },
+        ];
+        let groups = gauge::service::list_groups(&v, None)
+            .await
+            .map_err(|e| backend_err("list groups", e))?;
+        for group in groups {
+            if group
+                .members
+                .iter()
+                .any(|m| m.id.trim_start_matches("user:") == me)
+            {
+                principals.push(PrincipalRef {
+                    kind: PrincipalKind::Group,
+                    id: group.id,
+                    label: group.name,
+                });
+            }
+        }
+
+        let mut ids: Vec<String> = crate::e2e_valence::e2e_chronon_backend()
+            .list_jobs()
+            .await
+            .iter()
+            .map(chronon_backend::core_job_resource_id)
+            .collect();
+        ids.sort();
+        ids.dedup();
+        let mut owned = Vec::new();
+        for id in ids {
+            let resource = ResourceRef::new(CHRONON_JOB_KIND, id.clone());
+            let view = self.access(&resource).await?;
+            let is_owned = if view.can_maintain {
+                !owned_resource_ids([(id.as_str(), view.entries.iter())], &principals).is_empty()
+            } else {
+                actor_holds(&v, CHRONON_JOB, &resource, ResourceAction::Edit).await?
+            };
+            if is_owned {
+                owned.push(id);
+            }
+        }
+        Ok(owned)
     }
 
     async fn can(&self, resource: &ResourceRef, action: &str) -> Result<bool, AccessError> {

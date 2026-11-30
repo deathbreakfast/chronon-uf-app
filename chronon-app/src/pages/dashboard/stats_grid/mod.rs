@@ -3,7 +3,6 @@ mod skeleton;
 
 use leptos::prelude::*;
 use orbital::components::{AutoGrid, StatCard};
-use orbital::primitives::{MessageBar, MessageBarIntent};
 
 use kpis::{dashboard_stat_memos, KPI_DEFS};
 use skeleton::ChrononStatsSkeleton;
@@ -59,9 +58,7 @@ pub fn ChrononStatsGrid(
                 // A coordinator outage already shows one error under Needs attention.
                 Err(_) if data.outage() => ().into_any(),
                 Err(e) => view! {
-                    <MessageBar intent=MessageBarIntent::Error>
-                        "Failed to load stats: " {e.to_string()}
-                    </MessageBar>
+                    <crate::errors::ErrorBar error=crate::errors::friendly_error(&e) />
                 }.into_any(),
             })}
         </Transition>

@@ -1,9 +1,7 @@
 use leptos::ev;
 use leptos::prelude::*;
 use orbital::components::{Card, CardHeader, SpacingSize, Subtitle2};
-use orbital::primitives::{
-    Button, ButtonAppearance, Field, Flex, Input, InputAppearance, MessageBar, MessageBarIntent,
-};
+use orbital::primitives::{Button, ButtonAppearance, Field, Flex, Input, InputAppearance};
 use turf::inline_style_sheet_values;
 
 use crate::components::JobPoolSelect;
@@ -27,7 +25,7 @@ pub fn JobEditForm(
     /// Save in progress.
     save_loading: RwSignal<bool>,
     /// Save error, if any.
-    save_error: RwSignal<Option<String>>,
+    save_error: RwSignal<Option<crate::errors::FriendlyError>>,
     /// Save click.
     on_save: Callback<ev::MouseEvent>,
     /// Cancel click.
@@ -65,11 +63,7 @@ pub fn JobEditForm(
                     values=form.params
                     errors=form.param_errors
                 />
-                <Show when=move || save_error.get().is_some()>
-                    <MessageBar intent=MessageBarIntent::Error>
-                        {move || save_error.get().unwrap_or_default()}
-                    </MessageBar>
-                </Show>
+                {move || save_error.get().map(|e| view! { <crate::errors::ErrorBar error=e /> })}
                 <Flex gap=SpacingSize::Size120.flex_gap()>
                     <div id="chronon-job-detail-save" data-testid="save-job-button">
                         <Button

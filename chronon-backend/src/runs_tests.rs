@@ -250,6 +250,8 @@ fn fill_last_run_sets_time_and_status() {
         timeout_ms: None,
         retry_max_attempts: 0,
         retry_base_delay_ms: 0,
+        yours: false,
+        owner_team: String::new(),
     };
     crate::fill_last_run(&mut job, &failed_purge());
     assert_eq!(

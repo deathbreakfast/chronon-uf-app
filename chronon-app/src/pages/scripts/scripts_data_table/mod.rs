@@ -10,6 +10,7 @@ use orbital::primitives::{
     MessageBarIntent, PagingMode,
 };
 
+use crate::components::{ListLoad, ListLoadError};
 use columns::scripts_table_columns;
 use fetcher::{build_scripts_fetcher, SCRIPTS_TABLE_PAGE_SIZE};
 
@@ -20,8 +21,9 @@ pub fn ScriptsDataTable(
     #[prop(default = false)]
     fill_height: bool,
 ) -> impl IntoView {
+    let load = ListLoad::new();
     let data_source = DataTableSource::Server {
-        fetcher: build_scripts_fetcher(),
+        fetcher: load.wrap(build_scripts_fetcher()),
         page_size: SCRIPTS_TABLE_PAGE_SIZE,
     };
 
@@ -34,9 +36,10 @@ pub fn ScriptsDataTable(
                 features=DataTableFeatures::LIST_VIEW | DataTableFeatures::MULTI_FILTER
                 list_view=ListViewConfig::new("name")
                     .with_secondary_fields(vec![
-                        "signature".into(),
                         "description".into(),
                         "params_summary".into(),
+                        "used_by".into(),
+                        "schedule_it".into(),
                     ])
                 columns=scripts_table_columns()
                 sortable=false
@@ -53,16 +56,21 @@ pub fn ScriptsDataTable(
                     column_hide: false,
                     show_table_grid: true,
                 }
+                refresh_signal=Signal::from(load.refresh)
             >
                 <DataTableEmptyView slot>
-                    <MessageBar intent=MessageBarIntent::Info>
-                        "No scripts registered. Add scripts using the #[chronon_coordinator_macros::script] macro."
-                    </MessageBar>
+                    <ListLoadError load=load what="scripts" fallback=ViewFn::from(|| view! {
+                        <MessageBar intent=MessageBarIntent::Info>
+                            "No scripts yet. A developer registers one in the site's code with #[chronon_coordinator_macros::script], and it shows up here ready to schedule."
+                        </MessageBar>
+                    }) />
                 </DataTableEmptyView>
                 <DataTableNoResultsView slot>
-                    <MessageBar intent=MessageBarIntent::Info>
-                        "No scripts match your search or filters."
-                    </MessageBar>
+                    <ListLoadError load=load what="scripts" fallback=ViewFn::from(|| view! {
+                        <MessageBar intent=MessageBarIntent::Info>
+                            "No scripts match your search or filters. Clear them to see every script."
+                        </MessageBar>
+                    }) />
                 </DataTableNoResultsView>
             </DataTable>
         </div>

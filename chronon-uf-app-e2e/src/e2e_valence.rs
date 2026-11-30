@@ -56,6 +56,12 @@ pub struct FixtureIds {
     /// Job the team can run from boot; a spec takes Run away between trigger and start.
     pub refused_job_id: String,
     pub refused_job_name: String,
+    /// Platform ops' daily purge; Kenji moves it to 04:00.
+    pub ops_purge_job_id: String,
+    pub ops_purge_job_name: String,
+    /// Media's thumbnail job; Ines (Can edit) runs it by hand.
+    pub thumbnails_job_id: String,
+    pub thumbnails_job_name: String,
 }
 
 /// Jobs the resource-access specs change, one per story so lanes never share one.
@@ -99,6 +105,33 @@ pub const CHRONON_ADMINS_LABEL: &str = "Chronon admins";
 pub const E2E_TEAM_GROUP_ID: &str = "polaron_team_ops";
 /// Display name of [`E2E_TEAM_GROUP_ID`].
 pub const E2E_TEAM_NAME: &str = "Platform ops";
+/// Ada's team, which owns the thumbnail job.
+pub const E2E_MEDIA_GROUP_ID: &str = "polaron_team_media";
+/// Display name of [`E2E_MEDIA_GROUP_ID`].
+pub const E2E_MEDIA_NAME: &str = "Media";
+/// Platform ops' purge job (Kenji's team owns it).
+pub const E2E_OPS_PURGE_JOB_NAME: &str = "purge-expired-sessions";
+/// Media's thumbnail job (Ada's team owns it; Ines can edit it).
+pub const E2E_THUMBNAILS_JOB_NAME: &str = "nightly-thumbnails";
+
+/// While set, the lab coordinator fails every run read, as a coordinator that stopped
+/// answering would; list pages show their load error with Try again.
+static FAIL_COORDINATOR: AtomicBool = AtomicBool::new(false);
+
+/// Make run reads fail (`true`) or work again (`false`).
+pub fn set_fail_coordinator(fail: bool) {
+    FAIL_COORDINATOR.store(fail, Ordering::SeqCst);
+}
+
+fn coordinator_down() -> ChrononResult<()> {
+    if FAIL_COORDINATOR.load(Ordering::SeqCst) {
+        Err(chronon_core::ChrononError::Internal(
+            "coordinator unavailable (lab)".into(),
+        ))
+    } else {
+        Ok(())
+    }
+}
 
 /// While set, Run now leaves new runs queued until [`release_held_runs`] starts them, so a
 /// spec can change someone's access between the trigger and the start.
@@ -126,20 +159,25 @@ fn e2e_script_registry() -> ScriptRegistry {
         e2e_echo_invoke,
     )));
     registry.register(desc);
-    let purge: &'static ScriptDescriptor = Box::leak(Box::new(ScriptDescriptor::with_signature(
-        E2E_PURGE_SCRIPT_NAME,
-        e2e_echo_invoke,
-        r#"{"older_than_days":"i64"}"#,
-        0xe2e0_9a12,
-    )));
+    let purge: &'static ScriptDescriptor = Box::leak(Box::new(
+        ScriptDescriptor::with_signature(
+            E2E_PURGE_SCRIPT_NAME,
+            e2e_echo_invoke,
+            r#"{"older_than_days":"i64"}"#,
+            0xe2e0_9a12,
+        )
+        .with_description("Deletes sessions nobody has used for a while."),
+    ));
     registry.register(purge);
-    let thumbnails: &'static ScriptDescriptor =
-        Box::leak(Box::new(ScriptDescriptor::with_signature(
+    let thumbnails: &'static ScriptDescriptor = Box::leak(Box::new(
+        ScriptDescriptor::with_signature(
             E2E_THUMBNAILS_SCRIPT_NAME,
             e2e_echo_invoke,
             r#"{"bucket":"String","max_width":"i64"}"#,
             0x7468_756d_6273,
-        )));
+        )
+        .with_description("Makes thumbnails for new uploads."),
+    ));
     registry.register(thumbnails);
     registry
 }
@@ -311,6 +349,7 @@ impl ChrononCoordinatorBackend for LocalBackend {
         offset: usize,
         limit: usize,
     ) -> ChrononResult<Vec<Run>> {
+        coordinator_down()?;
         let mut runs = self.runs.lock().expect("runs lock").clone();
         if let Some(jid) = job_id {
             runs.retain(|r| r.job_id.as_deref() == Some(jid));
@@ -322,6 +361,7 @@ impl ChrononCoordinatorBackend for LocalBackend {
     }
 
     async fn get_run(&self, run_id: &str) -> ChrononResult<Option<Run>> {
+        coordinator_down()?;
         Ok(self
             .runs
             .lock()
@@ -633,6 +673,23 @@ async fn seed_team(system: &Valence) {
     service::add_group_member_user(E2E_TEAM_GROUP_ID, "member", system)
         .await
         .expect("add member to the team");
+    service::add_group_member_user(E2E_TEAM_GROUP_ID, "kenji", system)
+        .await
+        .expect("add Kenji to the team");
+    service::create_managed_group(
+        E2E_MEDIA_GROUP_ID,
+        E2E_MEDIA_NAME,
+        "Mirrored from the Media team",
+        Some("admin"),
+        Some("polaron"),
+        Some("media"),
+        system,
+    )
+    .await
+    .expect("create Media team group");
+    service::add_group_member_user(E2E_MEDIA_GROUP_ID, "ada", system)
+        .await
+        .expect("add Ada to Media");
 }
 
 async fn bootstrap_chronon_fixtures(
@@ -685,6 +742,30 @@ async fn bootstrap_chronon_fixtures(
     let request_job_id = seed_manual_job(coordinator, valence, E2E_REQUEST_JOB_NAME).await?;
     let refused_job_id = seed_manual_job(coordinator, valence, E2E_REFUSED_JOB_NAME).await?;
 
+    let mut ops_purge = Job::new(E2E_OPS_PURGE_JOB_NAME, E2E_PURGE_SCRIPT_NAME);
+    ops_purge.schedule_kind = ScheduleKind::Cron;
+    ops_purge.cron_expr = Some("0 3 * * *".into());
+    ops_purge.enabled = true;
+    ops_purge.script_sig_hash = "e2e-sig".into();
+    ops_purge.params_json = serde_json::json!({"older_than_days": 30});
+    let ops_purge_job_id = ops_purge.job_id.clone();
+    coordinator
+        .upsert_job_with_valence(valence, ops_purge)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+
+    let mut thumbnails = Job::new(E2E_THUMBNAILS_JOB_NAME, E2E_THUMBNAILS_SCRIPT_NAME);
+    thumbnails.schedule_kind = ScheduleKind::Cron;
+    thumbnails.cron_expr = Some("0 2 * * *".into());
+    thumbnails.enabled = true;
+    thumbnails.script_sig_hash = "e2e-sig".into();
+    thumbnails.params_json = serde_json::json!({"bucket": "uploads", "max_width": 800});
+    let thumbnails_job_id = thumbnails.job_id.clone();
+    coordinator
+        .upsert_job_with_valence(valence, thumbnails)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+
     Ok(FixtureIds {
         access_job_id,
         access_job_name: E2E_ACCESS_JOB_NAME.into(),
@@ -701,6 +782,10 @@ async fn bootstrap_chronon_fixtures(
         purge_run_id,
         params_job_id,
         params_job_name: E2E_PARAMS_JOB_NAME.into(),
+        ops_purge_job_id,
+        ops_purge_job_name: E2E_OPS_PURGE_JOB_NAME.into(),
+        thumbnails_job_id,
+        thumbnails_job_name: E2E_THUMBNAILS_JOB_NAME.into(),
     })
 }
 
@@ -820,6 +905,12 @@ pub async fn init_e2e_valence() {
     seed_user("unverified", false, &system).await;
     seed_profile("admin", "Ada Admin", &system).await;
     seed_user("member", true, &system).await;
+    seed_user("kenji", true, &system).await;
+    seed_profile("kenji", "Kenji Watanabe", &system).await;
+    seed_user("ada", true, &system).await;
+    seed_profile("ada", "Ada Mensah", &system).await;
+    seed_user("ines", true, &system).await;
+    seed_profile("ines", "Ines Okoro", &system).await;
     seed_super_user_with_member(&system, "admin").await;
 
     sync_permission_manifests(&system, &[chronon_admin_manifest()])
@@ -862,6 +953,32 @@ pub async fn init_e2e_valence() {
     )
     .await
     .expect("team can run the refused-run job");
+    // Team ownership for "yours first": Platform ops owns both purges, Media owns the
+    // thumbnails job, and Ines can edit it.
+    for (job_id, group) in [
+        (&fixtures.purge_job_id, E2E_TEAM_GROUP_ID),
+        (&fixtures.ops_purge_job_id, E2E_TEAM_GROUP_ID),
+        (&fixtures.thumbnails_job_id, E2E_MEDIA_GROUP_ID),
+    ] {
+        gauge::resource_permissions::set_principal_role(
+            &admin_ctx,
+            chronon_app::permissions::CHRONON_JOB,
+            job_id,
+            (gauge::types::PrincipalKind::Group, group),
+            gauge::resource_permissions::roles::Role::Owner,
+        )
+        .await
+        .expect("team owns its job");
+    }
+    gauge::resource_permissions::set_principal_role(
+        &admin_ctx,
+        chronon_app::permissions::CHRONON_JOB,
+        &fixtures.thumbnails_job_id,
+        (gauge::types::PrincipalKind::User, "ines"),
+        gauge::resource_permissions::roles::Role::Edit,
+    )
+    .await
+    .expect("Ines can edit the thumbnails job");
     let _ = local.actor_factory.set(RouterValenceFactory::new(
         Arc::clone(&router),
         RouterValenceFactoryConfig::new(default_key.clone())

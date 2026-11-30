@@ -50,6 +50,8 @@ pub fn backend_job_to_job(j: CoreJob) -> Job {
         timeout_ms,
         retry_max_attempts,
         retry_base_delay_ms,
+        yours: false,
+        owner_team: String::new(),
     }
 }
 

@@ -37,6 +37,8 @@ fn sample_job(name: &str, script: &str, status: JobStatus) -> Job {
         timeout_ms: None,
         retry_max_attempts: 0,
         retry_base_delay_ms: 0,
+        yours: false,
+        owner_team: String::new(),
     }
 }
 
@@ -133,12 +135,14 @@ fn get_scripts_list_sorted_and_named_happy_path() {
             signature: "zeta()".into(),
             params: vec![],
             description: None,
+            used_by: vec![],
         },
         Script {
             name: "alpha".into(),
             signature: "alpha()".into(),
             params: vec![],
             description: Some("first".into()),
+            used_by: vec![],
         },
     ];
     sort_scripts_by_name(&mut scripts);
@@ -153,6 +157,7 @@ fn get_script_detail_matches_list_entry_happy_path() {
         signature: "cleanup()".into(),
         params: vec![],
         description: None,
+        used_by: vec![],
     }];
     let detail = find_script_by_name(&scripts, "cleanup").expect("listed");
     assert_eq!(detail.signature, "cleanup()");
@@ -165,6 +170,7 @@ fn get_script_unknown_name_is_none_sad() {
         signature: "cleanup()".into(),
         params: vec![],
         description: None,
+        used_by: vec![],
     }];
     assert!(find_script_by_name(&scripts, "__no_script__").is_none());
 }

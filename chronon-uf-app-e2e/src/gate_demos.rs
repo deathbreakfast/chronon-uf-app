@@ -16,6 +16,12 @@ pub const E2E_OUTSIDER_USER: &str = "user:outsider";
 pub const E2E_UNVERIFIED_USER: &str = "user:unverified";
 #[cfg(feature = "ssr")]
 pub const E2E_MEMBER_USER: &str = "user:member";
+#[cfg(feature = "ssr")]
+pub const E2E_KENJI_USER: &str = "user:kenji";
+#[cfg(feature = "ssr")]
+pub const E2E_ADA_USER: &str = "user:ada";
+#[cfg(feature = "ssr")]
+pub const E2E_INES_USER: &str = "user:ines";
 
 /// Session kinds for Playwright seed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +36,12 @@ pub enum E2eAuthKind {
     Unverified,
     /// Verified user on the Platform ops team, without ChrononAdmin.
     Member,
+    /// Kenji Watanabe, on call for Platform ops (owns the purge jobs through the team).
+    Kenji,
+    /// Ada Mensah, a developer on the Media team (owns the thumbnails job through it).
+    Ada,
+    /// Ines Okoro, who can edit Media's thumbnails job without being on the team.
+    Ines,
 }
 
 impl E2eAuthKind {
@@ -40,6 +52,9 @@ impl E2eAuthKind {
             Self::Outsider => "outsider",
             Self::Unverified => "unverified",
             Self::Member => "member",
+            Self::Kenji => "kenji",
+            Self::Ada => "ada",
+            Self::Ines => "ines",
         }
     }
 
@@ -49,6 +64,9 @@ impl E2eAuthKind {
             "outsider" => Self::Outsider,
             "unverified" | "authenticated_unverified" => Self::Unverified,
             "member" => Self::Member,
+            "kenji" => Self::Kenji,
+            "ada" => Self::Ada,
+            "ines" => Self::Ines,
             _ => Self::Anonymous,
         }
     }
@@ -61,6 +79,9 @@ impl E2eAuthKind {
             Self::Outsider => Some(E2E_OUTSIDER_USER),
             Self::Unverified => Some(E2E_UNVERIFIED_USER),
             Self::Member => Some(E2E_MEMBER_USER),
+            Self::Kenji => Some(E2E_KENJI_USER),
+            Self::Ada => Some(E2E_ADA_USER),
+            Self::Ines => Some(E2E_INES_USER),
         }
     }
 
@@ -99,8 +120,22 @@ impl E2eAuthKind {
                 roles: vec!["user".into()],
                 email_verified: true,
             }),
+            Self::Kenji => verified_person("kenji", "Kenji Watanabe"),
+            Self::Ada => verified_person("ada", "Ada Mensah"),
+            Self::Ines => verified_person("ines", "Ines Okoro"),
         }
     }
+}
+
+fn verified_person(id: &str, name: &str) -> AuthSession {
+    AuthSession::Authenticated(AuthenticatedUser {
+        user_id: id.into(),
+        email: Some(format!("{id}@example.com")),
+        display_name: Some(name.into()),
+        avatar_url: None,
+        roles: vec!["user".into()],
+        email_verified: true,
+    })
 }
 
 #[server(E2eGetAuthKind)]

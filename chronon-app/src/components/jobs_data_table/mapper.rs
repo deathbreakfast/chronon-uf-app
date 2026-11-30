@@ -21,8 +21,8 @@ pub fn job_to_record(job: Job) -> DataRecord {
         HashMap::from([
             ("name".into(), DataValue::Text(job.name)),
             ("script_name".into(), DataValue::Text(job.script_name)),
-            // Owner stays empty until per-job owners reach the list.
-            ("owner".into(), DataValue::Text(String::new())),
+            ("owner".into(), DataValue::Text(job.owner_team)),
+            ("yours".into(), DataValue::Text(job.yours.to_string())),
             ("schedule".into(), DataValue::Text(job.schedule_text)),
             ("cron".into(), DataValue::Text(job.cron)),
             (

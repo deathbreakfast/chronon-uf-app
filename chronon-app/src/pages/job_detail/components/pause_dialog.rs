@@ -3,27 +3,14 @@ use orbital::components::{Body1, SpacingSize};
 use orbital::primitives::{
     Button, ButtonAppearance, Checkbox, Dialog, DialogActions, DialogBody, DialogContent,
     DialogSurface, DialogTitle, Flex, MessageBar, MessageBarActions, MessageBarBody,
-    MessageBarIntent, MessageBarTitle,
+    MessageBarIntent, MessageBarTitle, Timestamp,
 };
-use std::fmt::Write as _;
 
 use crate::components::format_run_time;
 use crate::server::{run_job_now, set_job_paused, JobStatus, UpdateJobOutcome};
 
 use super::super::loaded::JobPageCtx;
 use super::schedule_card::upcoming_runs;
-
-/// Plain sentence for a save that lost to a newer revision.
-pub fn format_conflict(outcome: &UpdateJobOutcome) -> String {
-    match outcome {
-        UpdateJobOutcome::Conflict { revision, by, at } => format!(
-            "Someone saved this job while you were editing: {by} saved revision {revision} on {}. \
-             Close this and open it again to see their change.",
-            format_run_time(at)
-        ),
-        UpdateJobOutcome::Saved { .. } => String::new(),
-    }
-}
 
 /// Pause or Resume confirmation. Saving makes a revision recorded against you.
 #[component]
@@ -36,7 +23,7 @@ pub fn PauseDialog(
     let pausing = Signal::derive(move || job.with(|j| j.status == JobStatus::Active));
     let run_once = RwSignal::new(false);
     let saving = RwSignal::new(false);
-    let error = RwSignal::new(None::<String>);
+    let error = RwSignal::new(None::<crate::errors::FriendlyError>);
     let next_run = move || {
         job.with(|j| upcoming_runs(j, 1))
             .first()
@@ -57,7 +44,11 @@ pub fn PauseDialog(
                 Ok(UpdateJobOutcome::Saved { .. }) => {
                     if also_run {
                         if let Err(e) = run_job_now(id, None).await {
-                            error.set(Some(format!("Resumed, but Run now failed: {e}")));
+                            let why = crate::errors::friendly_job_error(&e, &job.get_untracked());
+                            error.set(Some(crate::errors::FriendlyError::new(
+                                "Resumed, but Run now didn't start",
+                                format!("{} {}", why.title, why.detail),
+                            )));
                         }
                     }
                     ctx.refresh.run(());
@@ -65,8 +56,11 @@ pub fn PauseDialog(
                         open.set(false);
                     }
                 }
-                Ok(conflict) => error.set(Some(format_conflict(&conflict))),
-                Err(e) => error.set(Some(e.to_string())),
+                Ok(conflict) => error.set(crate::errors::stale_revision(&conflict)),
+                Err(e) => error.set(Some(crate::errors::friendly_job_error(
+                    &e,
+                    &job.get_untracked(),
+                ))),
             }
             saving.set(false);
             run_once.set(false);
@@ -108,11 +102,7 @@ pub fn PauseDialog(
                                         "Runs it skips aren't made up later. A run that's already going finishes."
                                     </Body1>
                                 </Show>
-                                <Show when=move || error.get().is_some()>
-                                    <MessageBar intent=MessageBarIntent::Error>
-                                        {move || error.get().unwrap_or_default()}
-                                    </MessageBar>
-                                </Show>
+                                {move || error.get().map(|e| view! { <crate::errors::ErrorBar error=e /> })}
                             </Flex>
                         </div>
                     </DialogContent>
@@ -142,16 +132,25 @@ pub fn PausedBanner(
     let paused = Signal::derive(move || job.with(|j| j.status != JobStatus::Active));
     let detail = move || match ctx.pause_info.get() {
         Some(info) => {
-            let mut text = format!("Paused by {} on {}.", info.by, format_run_time(&info.at));
-            if info.skipped.is_empty() {
-                text.push_str(" No runs skipped yet.");
+            let skipped = if info.skipped.is_empty() {
+                view! { " No runs skipped yet." }.into_any()
             } else {
-                let times: Vec<String> = info.skipped.iter().map(|t| format_run_time(t)).collect();
-                let _ = write!(text, " Skipped: {}.", times.join(", "));
-            }
-            text
+                let count = info.skipped.len();
+                let times = info
+                    .skipped
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, t)| {
+                        let sep = if i + 1 < count { ", " } else { "." };
+                        view! { <Timestamp value=t />{sep} }
+                    })
+                    .collect_view();
+                view! { " Skipped: "{times} }.into_any()
+            };
+            view! { {format!("Paused by {} on ", info.by)}<Timestamp value=info.at />"."{skipped} }
+                .into_any()
         }
-        None => "Scheduled runs are stopped until someone resumes it.".to_string(),
+        None => "Scheduled runs are stopped until someone resumes it.".into_any(),
     };
 
     view! {

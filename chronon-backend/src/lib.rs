@@ -303,8 +303,8 @@ pub use map::{
     run_status_label, run_status_of,
 };
 pub use page_query::{
-    apply_jobs_page_query, apply_runs_page_query, apply_scripts_page_query,
-    runs_page_needs_memory_scan,
+    apply_jobs_page_query, apply_runs_page_query, apply_scripts_page_query, jobs_page,
+    order_jobs_for, runs_page_needs_memory_scan,
 };
 pub use pools::{
     default_chronon_pool_rows, effective_job_pool, resolve_job_pool, ChrononPoolPickRow,
@@ -332,9 +332,10 @@ pub use schedule::{
 pub use types::{
     Attention, AttentionItem, AttentionKind, ComingUpRun, CreateJobRequest, CreateJobScheduleType,
     DashboardChartPoint, DashboardChartSeries, DashboardStats, DayResult, Job, JobRevision,
-    JobStatus, JobWeek, JobWeekDay, LastRunFailure, RecentRun, Run, RunAttempt, RunDetail,
-    RunNowFacts, RunStatus, RunSummary, Script, ScriptParam, StartedBy, UpdateJobOutcome,
-    UpdateJobRequest, JOBS_PAGE_SIZE, JOB_RUNS_PAGE_SIZE, RUNS_PAGE_SIZE, SCRIPTS_PAGE_SIZE,
+    JobStatus, JobWeek, JobWeekDay, JobsShow, LastRunFailure, RecentRun, Run, RunAttempt,
+    RunDetail, RunNowFacts, RunStatus, RunSummary, Script, ScriptParam, StartedBy,
+    UpdateJobOutcome, UpdateJobRequest, JOBS_PAGE_SIZE, JOB_RUNS_PAGE_SIZE, RUNS_PAGE_SIZE,
+    SCRIPTS_PAGE_SIZE,
 };
 pub use validate::{
     chronon_job_path, chronon_run_path, encode_ops_path_segment, validate_job_id,

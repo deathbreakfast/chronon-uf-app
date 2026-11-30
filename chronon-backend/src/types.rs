@@ -58,6 +58,9 @@ pub struct Script {
     /// Optional human-readable description of what the script does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Names of the jobs that run this script, by name.
+    #[serde(default)]
+    pub used_by: Vec<String>,
 }
 
 /// Job DTO consumed by Chronon UI pages.
@@ -120,6 +123,61 @@ pub struct Job {
     /// Delay before the first retry, in milliseconds.
     #[serde(default)]
     pub retry_base_delay_ms: u64,
+    /// True when the reader, or a team or group they're in, is an Owner or Can edit on the
+    /// job (the Chronon admins' default ownership doesn't count).
+    #[serde(default)]
+    pub yours: bool,
+    /// Who owns the job as the reader can see it, teams first, such as "Media"; empty when
+    /// the reader can't see who owns it.
+    #[serde(default)]
+    pub owner_team: String,
+}
+
+/// Which jobs the jobs list shows, and in what order (`?show=` on the Jobs page).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum JobsShow {
+    /// The reader's teams' jobs first, then everyone else's, each part by name.
+    #[default]
+    YoursFirst,
+    /// Only the reader's teams' jobs.
+    OnlyYours,
+    /// Every job by name.
+    Everyone,
+}
+
+impl JobsShow {
+    /// Every choice, in the Show select's order.
+    pub const ALL: [Self; 3] = [Self::YoursFirst, Self::OnlyYours, Self::Everyone];
+
+    /// The `?show=` value; [`Self::YoursFirst`] is the default and has none.
+    #[must_use]
+    pub const fn query_value(self) -> &'static str {
+        match self {
+            Self::YoursFirst => "",
+            Self::OnlyYours => "mine",
+            Self::Everyone => "all",
+        }
+    }
+
+    /// Reads a `?show=` value; anything unknown is [`Self::YoursFirst`].
+    #[must_use]
+    pub fn from_query(value: &str) -> Self {
+        match value {
+            "mine" => Self::OnlyYours,
+            "all" => Self::Everyone,
+            _ => Self::YoursFirst,
+        }
+    }
+
+    /// What the Show select calls it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::YoursFirst => "Yours first",
+            Self::OnlyYours => "Only yours",
+            Self::Everyone => "Everyone's",
+        }
+    }
 }
 
 /// Run DTO consumed by Chronon UI pages.
@@ -376,6 +434,9 @@ pub struct AttentionItem {
     /// First attempt of the failed run, for See the run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
+    /// True when the reader's teams own the job (see [`Job::yours`]).
+    #[serde(default)]
+    pub yours: bool,
 }
 
 /// The dashboard's Needs attention list and today's run count for its all-clear line.
@@ -385,6 +446,12 @@ pub struct Attention {
     pub items: Vec<AttentionItem>,
     /// Runs started today (retries folded in).
     pub runs_today: u32,
+    /// Jobs the reader can view; the dashboard's numbers count only these.
+    #[serde(default)]
+    pub jobs_you_can_see: u32,
+    /// Every job on the site, including ones the reader can't view.
+    #[serde(default)]
+    pub jobs_total: u32,
 }
 
 /// One upcoming run on the dashboard's Coming up card.

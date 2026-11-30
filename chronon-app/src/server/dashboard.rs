@@ -4,7 +4,7 @@
 use leptos::prelude::*;
 
 #[cfg(feature = "ssr")]
-use super::access::{keep_viewable_runs, viewable_job_ids};
+use super::access::{keep_viewable_runs, owned_job_ids, viewable_job_ids};
 #[cfg(feature = "ssr")]
 use super::helpers::actor_display_names;
 #[cfg(feature = "ssr")]
@@ -105,13 +105,26 @@ pub async fn get_attention() -> Result<Attention, ServerFnError> {
         }
     }
 
-    Ok(chronon_backend::attention_from(
+    let mut attention = chronon_backend::attention_from(
         &jobs,
         &db_runs,
         &pauses,
         now,
         chronon_backend::scheduler_tick(),
-    ))
+    );
+    // Split into the reader's teams' jobs and everyone else's on the dashboard.
+    let owned = owned_job_ids(&ctx).await;
+    let owned_job_ids: std::collections::HashSet<&str> = jobs
+        .iter()
+        .filter(|j| owned.contains(&chronon_backend::core_job_resource_id(j)))
+        .map(|j| j.job_id.as_str())
+        .collect();
+    for item in &mut attention.items {
+        item.yours = owned_job_ids.contains(item.job_id.as_str());
+    }
+    attention.jobs_you_can_see = u32::try_from(jobs.len()).unwrap_or(u32::MAX);
+    attention.jobs_total = u32::try_from(backend.list_jobs().await.len()).unwrap_or(u32::MAX);
+    Ok(attention)
 }
 
 /// The next `limit` runs across every active job, soonest first, with schedules in words.

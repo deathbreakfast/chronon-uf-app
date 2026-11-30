@@ -7,25 +7,12 @@ use orbital::components::{
     SkeletonItemSize, SpacingSize, Subtitle2,
 };
 use orbital::primitives::{
-    Badge, BadgeAppearance, BadgeColor, BadgeSize, DiffLayout, DiffView, Flex, FlexAlign,
-    MessageBar, MessageBarBody, MessageBarIntent, Table, TableBody, TableCell, TableCellLayout,
-    TableHeader, TableHeaderCell, TableRow,
+    Badge, BadgeAppearance, BadgeColor, BadgeSize, DiffLayout, DiffView, Flex, FlexAlign, Table,
+    TableBody, TableCell, TableCellLayout, TableHeader, TableHeaderCell, TableRow, Timestamp,
 };
 
 use super::super::loaded::JobPageCtx;
 use crate::server::{get_job_revisions, JobRevision};
-
-/// `Oct 27, 10:05` (UTC) for an RFC 3339 time.
-fn saved_at_label(changed_at: &str) -> String {
-    chrono::DateTime::parse_from_rfc3339(changed_at).map_or_else(
-        |_| changed_at.to_string(),
-        |t| {
-            t.with_timezone(&chrono::Utc)
-                .format("%b %-d, %H:%M")
-                .to_string()
-        },
-    )
-}
 
 /// History tab body, mounted only for readers with View on the job. Revisions load once per
 /// saved revision of the job; picking a row only changes which revision the diff shows, so
@@ -35,7 +22,7 @@ pub fn JobHistory(
     /// Shared job page state (job id and current revision).
     ctx: JobPageCtx,
 ) -> impl IntoView {
-    let revisions = RwSignal::new(None::<Result<Vec<JobRevision>, String>>);
+    let revisions = RwSignal::new(None::<Result<Vec<JobRevision>, crate::errors::FriendlyError>>);
     // `None` means the current (newest) revision.
     let selected = RwSignal::new(None::<u32>);
 
@@ -44,7 +31,9 @@ pub fn JobHistory(
     Effect::new(move |_| {
         let (id, _) = load_key.get();
         leptos::task::spawn_local_scoped(async move {
-            let result = get_job_revisions(id).await.map_err(|e| e.to_string());
+            let result = get_job_revisions(id)
+                .await
+                .map_err(|e| crate::errors::friendly_error(&e));
             selected.set(None);
             revisions.set(Some(result));
         });
@@ -83,9 +72,7 @@ pub fn JobHistory(
                 <CardContent>
                     <Flex vertical=true gap=SpacingSize::Size120.flex_gap()>
                         {move || revisions.get().and_then(Result::err).map(|e| view! {
-                            <MessageBar intent=MessageBarIntent::Error>
-                                <MessageBarBody>{format!("Couldn't load the revisions: {e}")}</MessageBarBody>
-                            </MessageBar>
+                            <crate::errors::ErrorBar error=e />
                         })}
                         <div data-testid="job-history-table">
                         <Table>
@@ -219,7 +206,7 @@ fn HistoryRow(
                 </Flex>
             </TableCell>
             <TableCell><Body1>{rev.saved_by}</Body1></TableCell>
-            <TableCell><Body1>{saved_at_label(&rev.changed_at)}</Body1></TableCell>
+            <TableCell><Timestamp value=rev.changed_at /></TableCell>
             <TableCell><Caption1>{rev.summary}</Caption1></TableCell>
         </TableRow>
     }

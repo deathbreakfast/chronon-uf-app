@@ -8,6 +8,7 @@ use orbital::primitives::{
 };
 
 use super::DashboardData;
+use crate::errors::{friendly_error, ErrorBar};
 use crate::server::{AttentionItem, AttentionKind};
 
 /// Needs attention: one bar per job whose last run failed, that's paused, or that missed a
@@ -47,6 +48,16 @@ pub fn NeedsAttentionCard(
                                 </div>
                             }.into_any()
                         }
+                        Ok(attention) if attention.items.iter().any(|i| i.yours) => {
+                            let (yours, others): (Vec<_>, Vec<_>) =
+                                attention.items.into_iter().partition(|i| i.yours);
+                            view! {
+                                <Flex vertical=true gap=SpacingSize::Size160.flex_gap()>
+                                    <AttentionGroup title="Your teams" testid="chronon-attention-yours" items=yours />
+                                    <AttentionGroup title="Other teams" testid="chronon-attention-others" items=others />
+                                </Flex>
+                            }.into_any()
+                        }
                         Ok(attention) => view! {
                             <Flex vertical=true gap=SpacingSize::Size120.flex_gap()>
                                 {attention.items.into_iter().map(|item| view! { <AttentionBar item=item /> }).collect_view()}
@@ -57,7 +68,7 @@ pub fn NeedsAttentionCard(
                                 <MessageBar intent=MessageBarIntent::Error>
                                     <MessageBarBody>
                                         <MessageBarTitle>"Chronon isn't answering"</MessageBarTitle>
-                                        {format!("The dashboard couldn't reach the Chronon coordinator: {e}")}
+                                        {friendly_error(&e).detail}
                                     </MessageBarBody>
                                     <MessageBarActions>
                                         <div data-testid="chronon-dashboard-retry">
@@ -72,19 +83,32 @@ pub fn NeedsAttentionCard(
                                 </MessageBar>
                             </div>
                         }.into_any(),
-                        Err(e) => view! {
-                            <MessageBar intent=MessageBarIntent::Error>
-                                <MessageBarBody>
-                                    {format!("Couldn't check which jobs need attention: {e}")}
-                                </MessageBarBody>
-                            </MessageBar>
-                        }.into_any(),
+                        Err(e) => view! { <ErrorBar error=friendly_error(&e) /> }.into_any(),
                     })}
                 </Transition>
             </CardContent>
         </Card>
         </div>
     }
+}
+
+/// A titled part of Needs attention ("Your teams" or "Other teams"); nothing when empty.
+#[component]
+fn AttentionGroup(
+    title: &'static str,
+    testid: &'static str,
+    items: Vec<AttentionItem>,
+) -> impl IntoView {
+    (!items.is_empty()).then(|| {
+        view! {
+            <div data-testid=testid>
+                <Flex vertical=true gap=SpacingSize::Size80.flex_gap()>
+                    <Subtitle2>{title}</Subtitle2>
+                    {items.into_iter().map(|item| view! { <AttentionBar item=item /> }).collect_view()}
+                </Flex>
+            </div>
+        }
+    })
 }
 
 /// One Needs attention line: what happened, then Open the job (and See the run for a failure).

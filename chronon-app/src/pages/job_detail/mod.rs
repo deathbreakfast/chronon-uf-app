@@ -14,7 +14,7 @@ use skeleton::JobDetailPageSkeleton;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use orbital::components::{ContentContainer, EmptyState, EmptyStateCallToAction};
-use orbital::primitives::{Button, ButtonAppearance, MessageBar, MessageBarIntent};
+use orbital::primitives::{Button, ButtonAppearance};
 
 use crate::live::{chronon_job_run_subscription, ChrononJobRunLiveSource};
 use crate::server::{get_job, get_scripts};
@@ -95,9 +95,7 @@ pub fn ChrononJobDetailPage() -> impl IntoView {
                         }
                         .into_any(),
                         Err(err) => view! {
-                            <MessageBar intent=MessageBarIntent::Error>
-                                "Failed to load job: " {err.to_string()}
-                            </MessageBar>
+                            <crate::errors::ErrorBar error=crate::errors::friendly_error(&err) />
                         }
                         .into_any(),
                     })}

@@ -4,20 +4,18 @@ use leptos::prelude::*;
 use orbital_paging::{Page, PageRequest};
 
 #[cfg(feature = "ssr")]
-use super::access::{held_on, require_job, Held};
+use super::access::{held_on, is_owned, owned_job_ids, owner_label, require_job, Held};
 #[cfg(feature = "ssr")]
 use super::helpers::{
     actor_display_names, apply_update_payload_to_job, backend_job_to_job, build_create_job_model,
     ensure_job_name_available, load_existing_job_for_update, persist_updated_job_config,
 };
 #[cfg(feature = "ssr")]
-use super::query::apply_jobs_page_query;
-#[cfg(feature = "ssr")]
 use super::ssr_utils::{offered_pools, require_email_verified, require_session, resolve_job_id};
 #[cfg(feature = "ssr")]
 use super::CHRONON_ADMIN_PERMISSION;
 use super::{ChrononPoolPickRow, CreateJobRequest, Job, JobRevision, UpdateJobRequest};
-use chronon_backend::{PauseInfo, SchedulePreview, UpdateJobOutcome};
+use chronon_backend::{JobsShow, PauseInfo, SchedulePreview, UpdateJobOutcome};
 use serde::{Deserialize, Serialize};
 
 /// What the signed-in person may do on this host, and with one job.
@@ -104,10 +102,15 @@ async fn jobs_for_reader(
 }
 
 /// Paginated jobs list with quick-search and structured filters.
+///
+/// Jobs the reader's teams own come first unless `show` says otherwise; the order is set
+/// before the offset slice so every page keeps it.
 #[uf_product_macros::server]
 pub async fn get_jobs_page(
     /// `DataTable` paging/filter/search/sort request from the client.
     request: PageRequest,
+    /// Yours first, only yours, or everyone's (`?show=`).
+    show: JobsShow,
 ) -> Result<Page<Job>, ServerFnError> {
     let ctx = higgs::Higgs::from_request().await?;
     require_session(&ctx)?;
@@ -117,22 +120,16 @@ pub async fn get_jobs_page(
     let runs = super::runs::scan_runs(backend, None).await?;
     // Every job is listed with the reader's role, so people can see what exists and ask.
     let mut jobs: Vec<Job> = jobs_for_reader(backend.list_jobs().await, &runs).await;
-    chronon_backend::sort_jobs_by_name(&mut jobs);
-    apply_jobs_page_query(&mut jobs, &request);
-
-    let total_count = if request.is_first_page() {
-        Some(jobs.len() as u64)
-    } else {
-        None
-    };
-
-    let sliced: Vec<Job> = jobs
-        .into_iter()
-        .skip(request.offset as usize)
-        .take((request.limit + 1) as usize)
-        .collect();
-
-    Ok(Page::from_oversized(sliced, request.limit, total_count))
+    let owned = owned_job_ids(&ctx).await;
+    for job in &mut jobs {
+        job.yours = is_owned(job, &owned);
+    }
+    let mut page = chronon_backend::jobs_page(jobs, &request, show);
+    // Owners only for the rows on this page: each lookup reads the job's access rows.
+    for job in &mut page.items {
+        job.owner_team = owner_label(job).await;
+    }
+    Ok(page)
 }
 
 /// Get all jobs
@@ -236,7 +233,10 @@ pub async fn get_job(
     };
     let held = held_on(&job).await;
     let runs = super::runs::scan_runs(backend, Some(&job.job_id)).await?;
-    Ok(Some(job_for_reader(with_last_run(job, &runs), held)))
+    let mut job = job_for_reader(with_last_run(job, &runs), held);
+    job.yours = is_owned(&job, &owned_job_ids(&ctx).await);
+    job.owner_team = owner_label(&job).await;
+    Ok(Some(job))
 }
 
 /// Get all revisions for a job (by ID or name), newest first. Needs View on the job.

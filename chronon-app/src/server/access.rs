@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use leptos::prelude::ServerFnError;
-use uf_product::access::{ResourceAccessBackend, ResourceRef};
+use uf_product::access::{PrincipalKind, PrincipalRef, ResourceAccessBackend, ResourceRef};
 
 use crate::permissions::{access_label, job_ref};
 
@@ -129,4 +129,80 @@ pub(super) fn keep_viewable_runs(
 /// The host's admin group, when it provided one.
 pub(super) fn admin_group() -> Option<ChrononAdminGroup> {
     leptos::context::use_context::<ChrononAdminGroup>()
+}
+
+/// The session reader as the access views name a person.
+fn reader_principal(ctx: &higgs::Higgs) -> Option<PrincipalRef> {
+    let id = ctx.session_user_id()?;
+    let id = id.trim_start_matches("user:").to_string();
+    Some(PrincipalRef {
+        kind: PrincipalKind::User,
+        label: id.clone(),
+        id,
+    })
+}
+
+/// Resource ids of the jobs the reader, or a team or group they're in, is an Owner or Can
+/// edit on (the Chronon admins' default ownership doesn't count). A missing backend or a
+/// failed lookup reads as owning nothing, which leaves lists in their usual order.
+pub(super) async fn owned_job_ids(ctx: &higgs::Higgs) -> HashSet<String> {
+    let (Some(backend), Some(reader)) = (
+        uf_product::access::use_resource_access_backend(),
+        reader_principal(ctx),
+    ) else {
+        return HashSet::new();
+    };
+    match backend
+        .owned_by(&reader, chronon_backend::CHRONON_JOB_KIND)
+        .await
+    {
+        Ok(ids) => ids.into_iter().collect(),
+        Err(e) => {
+            leptos::logging::warn!("chronon owned_by lookup failed: {e}");
+            HashSet::new()
+        }
+    }
+}
+
+/// Whether `job` (a wire job) is one of `owned`.
+pub(super) fn is_owned(job: &chronon_backend::Job, owned: &HashSet<String>) -> bool {
+    owned.contains(&chronon_backend::job_resource_id(
+        job.system_owned,
+        &job.id,
+        &job.script_name,
+    ))
+}
+
+/// Who owns `job` as the reader can see it: the teams and people that own it or can edit
+/// it, teams first, else its owners (such as the Chronon admins). Empty when the reader
+/// can't see who owns it.
+pub(super) async fn owner_label(job: &chronon_backend::Job) -> String {
+    let Some(backend) = uf_product::access::use_resource_access_backend() else {
+        return String::new();
+    };
+    let resource = job_ref(
+        &chronon_backend::job_resource_id(job.system_owned, &job.id, &job.script_name),
+        &job.name,
+    );
+    let Ok(view) = backend.access(&resource).await else {
+        return String::new();
+    };
+    let is_person = |e: &&uf_product::access::AccessEntry| {
+        matches!(
+            e.principal.kind,
+            PrincipalKind::User | PrincipalKind::ServiceUser { .. }
+        )
+    };
+    let mut owners: Vec<&uf_product::access::AccessEntry> = view
+        .entries
+        .iter()
+        .filter(|e| e.counts_as_owned())
+        .collect();
+    owners.sort_by_key(|e| is_person(e));
+    let names: Vec<String> = if owners.is_empty() {
+        view.owner_names()
+    } else {
+        owners.iter().map(|e| e.principal.label.clone()).collect()
+    };
+    names.join(", ")
 }

@@ -10,7 +10,7 @@ use orbital::primitives::Flex;
 
 use crate::components::{chronon_card_content, chronon_table_page_layout};
 
-/// Registered scripts list with search and parameter signatures.
+/// Registered scripts: what each does, its parameters in words, and the jobs that run it.
 #[component]
 pub fn ChrononScriptsPage() -> impl IntoView {
     let (card_content_style, card_content_class) = chronon_card_content();
@@ -24,9 +24,9 @@ pub fn ChrononScriptsPage() -> impl IntoView {
         <ContentContainer class=page_classes.page data_testid="chronon-scripts-page">
             <Flex vertical=true gap=SpacingSize::Size240.flex_gap() class=page_classes.body>
                 <Flex vertical=true gap=SpacingSize::Size80.flex_gap()>
-                    <Title3>"Registered Scripts"</Title3>
+                    <Title3>"Scripts"</Title3>
                     <Caption1>
-                        "Scripts registered via #[chronon_coordinator_macros::script] appear here before you bind them to scheduled jobs."
+                        "Code the site registers for Chronon to run. A job runs one of these."
                     </Caption1>
                 </Flex>
                 <Card class=page_classes.card>

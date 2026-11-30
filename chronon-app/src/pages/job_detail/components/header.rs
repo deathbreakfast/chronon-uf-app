@@ -3,7 +3,6 @@ use leptos::prelude::*;
 use orbital::components::{Caption1, SpacingSize, Title3};
 use orbital::primitives::{
     Button, ButtonAppearance, Flex, FlexAlign, FlexJustify, FlexWrap, Menu, MenuItem, MenuTrigger,
-    MessageBar, MessageBarIntent,
 };
 
 use uf_product::access::DeniedActionButton;
@@ -27,7 +26,7 @@ pub fn JobDetailHeader(
     /// Run-now button loading state.
     run_now_loading: RwSignal<bool>,
     /// Run-now error message, if any.
-    run_now_error: RwSignal<Option<String>>,
+    run_now_error: RwSignal<Option<crate::errors::FriendlyError>>,
     /// Whether Run now is disabled.
     run_now_disabled: Memo<bool>,
     /// Called when Run now is clicked.
@@ -146,11 +145,7 @@ pub fn JobDetailHeader(
                     </Show>
                 </Flex>
             </Flex>
-            <Show when=move || run_now_error.get().is_some()>
-                <MessageBar intent=MessageBarIntent::Error>
-                    {move || format!("Failed to run job: {}", run_now_error.get().unwrap_or_default())}
-                </MessageBar>
-            </Show>
+            {move || run_now_error.get().map(|e| view! { <crate::errors::ErrorBar error=e /> })}
         </div>
     }
 }

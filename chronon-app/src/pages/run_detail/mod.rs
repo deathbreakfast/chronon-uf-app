@@ -11,7 +11,7 @@ pub use run_logs_display::RunLogsDisplay;
 use content::RunDetailContent;
 use leptos::prelude::*;
 use orbital::components::{ContentContainer, EmptyState, EmptyStateCallToAction};
-use orbital::primitives::{Link, MessageBar, MessageBarIntent};
+use orbital::primitives::Link;
 
 use crate::live::{
     chronon_job_run_subscription, chronon_run_event_matches_run, ChrononJobRunLiveSource,
@@ -72,9 +72,7 @@ pub fn ChrononRunDetailPage() -> impl IntoView {
                         </div>
                     }.into_any(),
                     Err(err) => view! {
-                        <MessageBar intent=MessageBarIntent::Error>
-                            "Failed to load run: " {err.to_string()}
-                        </MessageBar>
+                        <crate::errors::ErrorBar error=crate::errors::friendly_error(&err) />
                     }.into_any(),
                 })}
             </Transition>

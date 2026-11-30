@@ -1,6 +1,14 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 
-export type SeedAuthKind = "anonymous" | "admin" | "outsider" | "unverified" | "member";
+export type SeedAuthKind =
+  | "anonymous"
+  | "admin"
+  | "outsider"
+  | "unverified"
+  | "member"
+  | "kenji"
+  | "ada"
+  | "ines";
 
 export type SeedFixtures = {
   script_name: string;
@@ -26,8 +34,18 @@ export type SeedFixtures = {
   refused_job_name: string;
   /** Default owner group of every job ("Chronon admins"). */
   admins_group: string;
-  /** Team group `member` belongs to ("Platform ops"). */
+  /** Team group `member` and Kenji belong to ("Platform ops"). */
   team_name: string;
+  /** Platform ops' daily purge (`purge-expired-sessions`), which Kenji moves to 04:00. */
+  ops_purge_job_id: string;
+  ops_purge_job_name: string;
+  /** Media's thumbnail job; Ines can edit it. */
+  thumbnails_job_id: string;
+  thumbnails_job_name: string;
+  /** Script the thumbnail job runs (has a description and typed parameters). */
+  thumbnails_script_name: string;
+  /** Ada's team ("Media"). */
+  media_team: string;
 };
 
 /** All Chronon Help inventory keys — seed as seen so non-tour specs stay quiet. */
@@ -454,4 +472,32 @@ export async function createJobViaForm(
   await page.getByTestId("create-job").getByRole("button").click();
   await expect(page).toHaveURL(/\/chronon\/jobs\/[^/?]+\?created=1/, { timeout: 60_000 });
   await expect(page.getByTestId("job-header")).toBeVisible({ timeout: 60_000 });
+}
+
+/** Lab switch: make the coordinator fail every run read, or answer again. */
+export async function setCoordinatorDown(page: Page, down: boolean) {
+  const res = await page.request.post("/api/test/coordinator", { data: { fail: down } });
+  expect(res.ok()).toBeTruthy();
+}
+
+/** Opens a Chronon path and waits for hydration. */
+export async function openChronon(page: Page, path: string) {
+  await page.goto(path, { waitUntil: "domcontentloaded" });
+  await waitForHydrated(page);
+}
+
+/** Hover a Timestamp and expect its card's UTC row. */
+export async function expectTimestampCard(page: Page, scope: Locator) {
+  const time = scope.locator("time[datetime]").first();
+  await expect(time).toBeAttached({ timeout: 60_000 });
+  await expect(time).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+  await scope.locator(".orbital-timestamp__trigger").first().hover();
+  const utc = page.locator('[data-testid="timestamp-card-utc"]:visible').first();
+  await expect(utc).toContainText("UTC", { timeout: 30_000 });
+}
+
+/** No raw server error text anywhere on the page. */
+export async function expectNoRawServerErrors(page: Page) {
+  await expect(page.locator("body")).not.toContainText("error running server function");
+  await expect(page.locator("body")).not.toContainText("permission_denied::");
 }

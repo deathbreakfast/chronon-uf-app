@@ -3,10 +3,10 @@
 //! 0.1.n: filters run over bounded backend fetches (same pattern as valence-app schema index).
 
 use orbital_data::DataValue;
-use orbital_paging::{FilterLogicWire, FilterQuery, FilterRuleParam, PageRequest};
+use orbital_paging::{FilterLogicWire, FilterQuery, FilterRuleParam, Page, PageRequest};
 
 use crate::map::{job_status_label, run_status_label};
-use crate::types::{Job, Run, Script};
+use crate::types::{Job, JobsShow, Run, Script};
 
 fn filter_rule_text(value: &DataValue) -> String {
     value.display_string()
@@ -82,6 +82,38 @@ pub fn apply_jobs_page_query(jobs: &mut Vec<Job>, request: &PageRequest) {
     if let Some(ref filter) = request.filter {
         apply_job_filter_query(jobs, filter);
     }
+}
+
+/// Orders the jobs list for `show`: the reader's jobs ([`Job::yours`]) first unless
+/// [`JobsShow::Everyone`], each part by name. [`JobsShow::OnlyYours`] keeps only theirs.
+pub fn order_jobs_for(jobs: &mut Vec<Job>, show: JobsShow) {
+    if show == JobsShow::OnlyYours {
+        jobs.retain(|j| j.yours);
+    }
+    if show == JobsShow::Everyone {
+        jobs.sort_by(|a, b| a.name.cmp(&b.name));
+    } else {
+        jobs.sort_by(|a, b| b.yours.cmp(&a.yours).then_with(|| a.name.cmp(&b.name)));
+    }
+}
+
+/// One page of the jobs list: ordered for `show` before search, filters and the offset
+/// slice, so every page keeps the order. The total rides on the first page only.
+#[must_use]
+pub fn jobs_page(mut jobs: Vec<Job>, request: &PageRequest, show: JobsShow) -> Page<Job> {
+    order_jobs_for(&mut jobs, show);
+    apply_jobs_page_query(&mut jobs, request);
+    let total_count = request.is_first_page().then_some(jobs.len() as u64);
+    let sliced: Vec<Job> = jobs
+        .into_iter()
+        .skip(usize::try_from(request.offset).unwrap_or(usize::MAX))
+        .take(
+            usize::try_from(request.limit)
+                .unwrap_or(usize::MAX)
+                .saturating_add(1),
+        )
+        .collect();
+    Page::from_oversized(sliced, request.limit, total_count)
 }
 
 fn run_matches_filter_rule(run: &Run, rule: &FilterRuleParam) -> bool {

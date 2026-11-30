@@ -33,6 +33,8 @@ fn sample_job(name: &str, script: &str, status: JobStatus) -> Job {
         timeout_ms: None,
         retry_max_attempts: 0,
         retry_base_delay_ms: 0,
+        yours: false,
+        owner_team: String::new(),
     }
 }
 
@@ -231,12 +233,14 @@ fn scripts_datatable_quick_search_happy_path() {
             signature: "cleanup()".into(),
             params: vec![],
             description: Some("nightly".into()),
+            used_by: vec![],
         },
         Script {
             name: "report".into(),
             signature: "report()".into(),
             params: vec![],
             description: None,
+            used_by: vec![],
         },
     ];
     let request = PageRequest {
@@ -259,6 +263,7 @@ fn scripts_datatable_name_filter_unknown_empty_sad() {
         signature: "cleanup()".into(),
         params: vec![],
         description: None,
+        used_by: vec![],
     }];
     let request = PageRequest {
         offset: 0,

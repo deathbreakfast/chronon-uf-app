@@ -9,7 +9,7 @@ use crate::gate_demos::{write_e2e_auth_kind, E2eAuthKind};
 
 #[derive(Debug, Deserialize)]
 pub struct SeedRequest {
-    /// `anonymous` | `admin` | `outsider` | `unverified` | `member`
+    /// `anonymous` | `admin` | `outsider` | `unverified` | `member` | `kenji` | `ada` | `ines`
     #[serde(default = "default_auth")]
     pub auth: String,
 }
@@ -30,7 +30,12 @@ pub async fn seed_data(
     // Lab seam: skip lepton-auth Backend for job CRUD server fns.
     match kind {
         E2eAuthKind::Anonymous => chronon_app::e2e_lab::set_email_verified_override(None),
-        E2eAuthKind::Admin | E2eAuthKind::Outsider | E2eAuthKind::Member => {
+        E2eAuthKind::Admin
+        | E2eAuthKind::Outsider
+        | E2eAuthKind::Member
+        | E2eAuthKind::Kenji
+        | E2eAuthKind::Ada
+        | E2eAuthKind::Ines => {
             chronon_app::e2e_lab::set_email_verified_override(Some(true));
         }
         E2eAuthKind::Unverified => {
@@ -58,10 +63,27 @@ pub async fn seed_data(
             "request_job_name": fixtures.request_job_name,
             "refused_job_id": fixtures.refused_job_id,
             "refused_job_name": fixtures.refused_job_name,
+            "ops_purge_job_id": fixtures.ops_purge_job_id,
+            "ops_purge_job_name": fixtures.ops_purge_job_name,
+            "thumbnails_job_id": fixtures.thumbnails_job_id,
+            "thumbnails_job_name": fixtures.thumbnails_job_name,
+            "thumbnails_script_name": crate::e2e_valence::E2E_THUMBNAILS_SCRIPT_NAME,
+            "media_team": crate::e2e_valence::E2E_MEDIA_NAME,
             "admins_group": crate::e2e_valence::CHRONON_ADMINS_LABEL,
             "team_name": crate::e2e_valence::E2E_TEAM_NAME,
         }
     })))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CoordinatorRequest {
+    pub fail: bool,
+}
+
+/// Lab only: make the coordinator fail every run read (`fail: true`) or answer again.
+pub async fn fail_coordinator(Json(body): Json<CoordinatorRequest>) -> Json<serde_json::Value> {
+    crate::e2e_valence::set_fail_coordinator(body.fail);
+    Json(serde_json::json!({ "ok": true, "fail": body.fail }))
 }
 
 #[derive(Debug, Deserialize)]

@@ -90,9 +90,7 @@ pub fn RunTrendCard() -> impl IntoView {
                                 }.into_any()
                             }
                             Err(e) => view! {
-                                <MessageBar intent=MessageBarIntent::Error>
-                                    "Failed to load chart: " {e.to_string()}
-                                </MessageBar>
+                                <crate::errors::ErrorBar error=crate::errors::friendly_error(&e) />
                             }.into_any(),
                         })}
                     </Transition>
