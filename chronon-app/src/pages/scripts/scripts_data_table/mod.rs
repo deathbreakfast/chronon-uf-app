@@ -6,8 +6,7 @@ use leptos::prelude::*;
 use orbital::components::MessageBar;
 use orbital::primitives::{
     DataTable, DataTableEmptyView, DataTableFeatures, DataTableHeaderChromeConfig,
-    DataTableNoResultsView, DataTableSource, DataTableToolbarConfig, ListViewConfig,
-    MessageBarIntent, PagingMode,
+    DataTableNoResultsView, DataTableSource, DataTableToolbarConfig, MessageBarIntent, PagingMode,
 };
 
 use crate::components::{ListLoad, ListLoadError};
@@ -33,14 +32,8 @@ pub fn ScriptsDataTable(
                 data_source=data_source
                 paging=PagingMode::Paged
                 flex=fill_height
-                features=DataTableFeatures::LIST_VIEW | DataTableFeatures::MULTI_FILTER
-                list_view=ListViewConfig::new("name")
-                    .with_secondary_fields(vec![
-                        "description".into(),
-                        "params_summary".into(),
-                        "used_by".into(),
-                        "schedule_it".into(),
-                    ])
+                // Rows, not list cards: the Used by links and Schedule it are cell views.
+                features=DataTableFeatures::MULTI_FILTER
                 columns=scripts_table_columns()
                 sortable=false
                 toolbar_config=DataTableToolbarConfig {

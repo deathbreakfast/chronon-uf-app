@@ -101,7 +101,8 @@ pub fn ChrononDashboardPage() -> impl IntoView {
 /// page leave the rest out. Nothing when they can view every job.
 #[component]
 fn MemberNotice(data: DashboardData) -> impl IntoView {
-    move || {
+    // Inside a Transition so server render and hydration read the resource the same way.
+    let notice = move || {
         let attention = data.attention.get()?.ok()?;
         (attention.jobs_you_can_see < attention.jobs_total).then(|| {
             view! {
@@ -122,7 +123,8 @@ fn MemberNotice(data: DashboardData) -> impl IntoView {
                 </div>
             }
         })
-    }
+    };
+    view! { <Transition fallback=|| ()>{notice}</Transition> }
 }
 
 /// Placeholder table rows while a dashboard table loads; the real headers stay above them.

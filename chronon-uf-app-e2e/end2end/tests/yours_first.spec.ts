@@ -29,7 +29,6 @@ test.describe("pw-chronon-yours-first", () => {
     const kenjiFirst = table.getByRole("row").filter({ has: page.getByTestId("jobs-owner-cell") }).first();
     await expect(kenjiFirst).toContainText(/purge/, { timeout: 60_000 });
     await expect(kenjiFirst.getByTestId("jobs-yours-badge")).toHaveText("Yours");
-    await expect(kenjiFirst.getByTestId("jobs-owner-cell")).toContainText(seeded.fixtures.team_name);
     const kenjiOrder = await jobOrder(page, seeded.fixtures);
 
     seeded = await seedAuth(page, "ada");
@@ -37,9 +36,21 @@ test.describe("pw-chronon-yours-first", () => {
     const adaFirst = table.getByRole("row").filter({ has: page.getByTestId("jobs-owner-cell") }).first();
     await expect(adaFirst).toContainText(seeded.fixtures.thumbnails_job_name, { timeout: 60_000 });
     await expect(adaFirst.getByTestId("jobs-yours-badge")).toHaveText("Yours");
-    await expect(adaFirst.getByTestId("jobs-owner-cell")).toContainText(seeded.fixtures.media_team);
     const adaOrder = await jobOrder(page, seeded.fixtures);
     expect(adaOrder).not.toEqual(kenjiOrder);
+  });
+
+  // The owning team shows to readers who can see a job's access (Gauge shows it to owners).
+  test("pw-chronon-yours-first-owner-column-names-the-team", async ({ page }) => {
+    const seeded = await seedAuth(page, "admin");
+    await openChronon(page, "/chronon/jobs");
+    const table = page.getByTestId("chronon-jobs-data-table");
+    const purge = table.getByRole("row").filter({ hasText: seeded.fixtures.purge_job_name }).first();
+    await expect(purge.getByTestId("jobs-owner-cell")).toContainText(seeded.fixtures.team_name, {
+      timeout: 60_000,
+    });
+    const thumbs = table.getByRole("row").filter({ hasText: seeded.fixtures.thumbnails_job_name }).first();
+    await expect(thumbs.getByTestId("jobs-owner-cell")).toContainText(seeded.fixtures.media_team);
   });
 
   test("pw-chronon-yours-first-only-yours-hides-other-teams", async ({ page }) => {
