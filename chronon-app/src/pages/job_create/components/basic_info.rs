@@ -101,8 +101,11 @@ pub fn BasicInfoSection(
                                                         script.name,
                                                         script.params.len()
                                                     );
+                                                    // Marked so a script picked up front (`?script=`)
+                                                    // holds once the options exist.
+                                                    let picked = selected_script.get_untracked() == name;
                                                     view! {
-                                                        <option value=name>{display}</option>
+                                                        <option value=name selected=picked>{display}</option>
                                                     }
                                                 }).collect_view()}
                                             </Select>

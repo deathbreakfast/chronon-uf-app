@@ -1,4 +1,4 @@
-import { test, expect, seedAuth, openChronon } from "../fixtures";
+import { test, expect, seedAuth, openChronon, waitForHydrated } from "../fixtures";
 
 // The Scripts page says what Ada's script does, and Schedule it starts a job with it picked.
 test.describe("story: Schedule Ada's thumbnail script", () => {
@@ -24,6 +24,7 @@ test.describe("story: Schedule Ada's thumbnail script", () => {
       new RegExp(`/chronon/jobs/new\\?script=${seeded.fixtures.thumbnails_script_name}`),
       { timeout: 60_000 },
     );
+    await waitForHydrated(page);
     await expect(page.getByTestId("job-script").locator("select")).toHaveValue(
       seeded.fixtures.thumbnails_script_name,
       { timeout: 60_000 },
