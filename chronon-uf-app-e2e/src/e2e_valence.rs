@@ -62,6 +62,11 @@ pub struct FixtureIds {
     /// Media's thumbnail job; Ines (Can edit) runs it by hand.
     pub thumbnails_job_id: String,
     pub thumbnails_job_name: String,
+    /// Platform ops job whose one run failed; only the rerun story runs it again, so other
+    /// specs keep the seeded purge failure.
+    pub rerun_job_id: String,
+    pub rerun_job_name: String,
+    pub rerun_run_id: String,
 }
 
 /// Jobs the resource-access specs change, one per story so lanes never share one.
@@ -113,6 +118,8 @@ pub const E2E_MEDIA_NAME: &str = "Media";
 pub const E2E_OPS_PURGE_JOB_NAME: &str = "purge-expired-sessions";
 /// Media's thumbnail job (Ada's team owns it; Ines can edit it).
 pub const E2E_THUMBNAILS_JOB_NAME: &str = "nightly-thumbnails";
+/// Platform ops job the rerun story runs again.
+pub const E2E_RERUN_JOB_NAME: &str = "e2e-cache-purge";
 
 /// While set, the lab coordinator fails every run read, as a coordinator that stopped
 /// answering would; list pages show their load error with Try again.
@@ -725,6 +732,7 @@ async fn bootstrap_chronon_fixtures(
     local.store_run(run);
 
     let (purge_job_id, purge_run_id) = seed_failed_purge(local, valence).await?;
+    let (rerun_job_id, rerun_run_id) = seed_failed_once(local, valence).await?;
 
     let mut params_job = Job::new(E2E_PARAMS_JOB_NAME, E2E_PURGE_SCRIPT_NAME);
     params_job.schedule_kind = ScheduleKind::Cron;
@@ -786,7 +794,48 @@ async fn bootstrap_chronon_fixtures(
         ops_purge_job_name: E2E_OPS_PURGE_JOB_NAME.into(),
         thumbnails_job_id,
         thumbnails_job_name: E2E_THUMBNAILS_JOB_NAME.into(),
+        rerun_job_id,
+        rerun_job_name: E2E_RERUN_JOB_NAME.into(),
+        rerun_run_id,
     })
+}
+
+/// A daily job whose one run, half an hour ago, failed on its only attempt.
+async fn seed_failed_once(
+    local: &LocalBackend,
+    valence: &Valence,
+) -> anyhow::Result<(String, String)> {
+    let coordinator: &dyn ChrononCoordinatorBackend = local;
+    let mut job = Job::new(E2E_RERUN_JOB_NAME, E2E_PURGE_SCRIPT_NAME);
+    job.schedule_kind = ScheduleKind::Cron;
+    job.cron_expr = Some("30 2 * * *".into());
+    job.enabled = true;
+    job.script_sig_hash = "e2e-sig".into();
+    job.params_json = serde_json::json!({"older_than_days": 30});
+    let job_id = job.job_id.clone();
+    coordinator
+        .upsert_job_with_valence(valence, job)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let actor = coordinator
+        .get_job(&job_id)
+        .await
+        .map(|j| j.actor_json)
+        .unwrap_or_default();
+    let at = Utc::now() - chrono::Duration::minutes(30);
+    let mut run = Run::new(E2E_PURGE_SCRIPT_NAME, at);
+    run.job_id = Some(job_id.clone());
+    run.status = RunStatus::Failed;
+    run.started_at = Some(at);
+    run.finished_at = Some(at + chrono::Duration::milliseconds(800));
+    run.duration_ms = Some(800);
+    run.actor_json = actor;
+    run.params_json = serde_json::json!({"older_than_days": 30});
+    run.stderr_text = Some("error: connection refused (valence:5432)".into());
+    run.error_json = Some(serde_json::json!({ "message": "connection refused: valence" }));
+    let run_id = run.run_id.clone();
+    local.store_run(run);
+    Ok((job_id, run_id))
 }
 
 /// A daily purge job: five days that worked, then a run a few minutes ago that failed on
@@ -958,6 +1007,7 @@ pub async fn init_e2e_valence() {
     for (job_id, group) in [
         (&fixtures.purge_job_id, E2E_TEAM_GROUP_ID),
         (&fixtures.ops_purge_job_id, E2E_TEAM_GROUP_ID),
+        (&fixtures.rerun_job_id, E2E_TEAM_GROUP_ID),
         (&fixtures.thumbnails_job_id, E2E_MEDIA_GROUP_ID),
     ] {
         gauge::resource_permissions::set_principal_role(

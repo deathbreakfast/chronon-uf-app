@@ -46,6 +46,10 @@ export type SeedFixtures = {
   thumbnails_script_name: string;
   /** Ada's team ("Media"). */
   media_team: string;
+  /** Platform ops job whose one run failed; only the rerun story runs it again. */
+  rerun_job_id: string;
+  rerun_job_name: string;
+  rerun_run_id: string;
 };
 
 /** All Chronon Help inventory keys — seed as seen so non-tour specs stay quiet. */
