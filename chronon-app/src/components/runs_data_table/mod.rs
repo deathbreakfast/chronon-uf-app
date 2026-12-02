@@ -15,7 +15,7 @@ use orbital::primitives::{
 };
 use turf::inline_style_sheet_values;
 
-use crate::components::chronon_card_content;
+use crate::components::{chronon_card_content, ListLoad, ListLoadError};
 use columns::runs_table_columns;
 use fetcher::{build_runs_fetcher, RUNS_TABLE_PAGE_SIZE};
 pub use filters::{RunsTableFilterBar, RunsTableFilterState};
@@ -88,10 +88,21 @@ pub fn RunsDataTable(
         );
     });
 
+    let load = ListLoad::new();
     let data_source = DataTableSource::Server {
-        fetcher: build_runs_fetcher(scope, filters),
+        fetcher: load.wrap(build_runs_fetcher(scope, filters)),
         page_size,
     };
+    // The empty view names the range it looked at.
+    let empty_text = Signal::derive(move || {
+        let range = match filters.map(|f| f.time.get()).as_deref() {
+            Some("24h") => "in the last 24 hours",
+            Some("7d") => "in the last 7 days",
+            Some("30d") => "in the last 30 days",
+            _ => "yet",
+        };
+        format!("No runs {range}. A run shows up here when a job starts on its schedule or someone uses Run now.")
+    });
 
     let (card_content_style, card_content_class) = chronon_card_content();
     let (style_sheet, class_names) = inline_style_sheet_values! {
@@ -123,8 +134,12 @@ pub fn RunsDataTable(
             }
         });
     }
-    let table_refresh =
-        Signal::derive(move || external_refresh.get().wrapping_add(filter_bump.get()));
+    let table_refresh = Signal::derive(move || {
+        external_refresh
+            .get()
+            .wrapping_add(filter_bump.get())
+            .wrapping_add(load.refresh.get())
+    });
     let filter_bar = filters.map(|filters| {
         view! { <RunsTableFilterBar filters=filters show_job=show_job_filter /> }
     });
@@ -139,6 +154,8 @@ pub fn RunsDataTable(
             show_job_column=chrome.show_job_column
             on_row_click=on_row_click
             table_refresh=table_refresh
+            load=load
+            empty_text=empty_text
             card_content_style=card_content_style.to_string()
             style_sheet=style_sheet.to_string()
             section_class=class_names.runs_table_section.to_string()
@@ -183,6 +200,8 @@ fn RunsFilledDataTable(
     show_job_column: bool,
     on_row_click: Callback<(String,)>,
     table_refresh: Signal<u32>,
+    load: ListLoad,
+    empty_text: Signal<String>,
     card_content_style: String,
     style_sheet: String,
     section_class: String,
@@ -225,14 +244,16 @@ fn RunsFilledDataTable(
                     refresh_signal=table_refresh
                 >
                     <DataTableEmptyView slot>
-                        <MessageBar intent=MessageBarIntent::Info>
-                            "No runs recorded yet."
-                        </MessageBar>
+                        <ListLoadError load=load what="runs" fallback=ViewFn::from(move || view! {
+                            <MessageBar intent=MessageBarIntent::Info>{empty_text}</MessageBar>
+                        }) />
                     </DataTableEmptyView>
                     <DataTableNoResultsView slot>
-                        <MessageBar intent=MessageBarIntent::Info>
-                            "No runs match your search or filters."
-                        </MessageBar>
+                        <ListLoadError load=load what="runs" fallback=ViewFn::from(|| view! {
+                            <MessageBar intent=MessageBarIntent::Info>
+                                "No runs match your search or filters. Widen the time range or clear the filters."
+                            </MessageBar>
+                        }) />
                     </DataTableNoResultsView>
                 </DataTable>
             </div>
@@ -257,14 +278,16 @@ fn RunsFilledDataTable(
                     refresh_signal=table_refresh
                 >
                     <DataTableEmptyView slot>
-                        <MessageBar intent=MessageBarIntent::Info>
-                            "No runs recorded yet."
-                        </MessageBar>
+                        <ListLoadError load=load what="runs" fallback=ViewFn::from(move || view! {
+                            <MessageBar intent=MessageBarIntent::Info>{empty_text}</MessageBar>
+                        }) />
                     </DataTableEmptyView>
                     <DataTableNoResultsView slot>
-                        <MessageBar intent=MessageBarIntent::Info>
-                            "No runs match your search or filters."
-                        </MessageBar>
+                        <ListLoadError load=load what="runs" fallback=ViewFn::from(|| view! {
+                            <MessageBar intent=MessageBarIntent::Info>
+                                "No runs match your search or filters. Widen the time range or clear the filters."
+                            </MessageBar>
+                        }) />
                     </DataTableNoResultsView>
                 </DataTable>
             </div>

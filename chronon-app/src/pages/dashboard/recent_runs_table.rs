@@ -2,26 +2,19 @@ use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 use leptos_router::NavigateOptions;
 use orbital::components::{
-    Body1, Caption1, Card, CardContent, CardHeader, EmptyState, SpacingSize, Subtitle2,
+    Caption1, Card, CardContent, CardHeader, EmptyState, SpacingSize, Subtitle2,
 };
 use orbital::primitives::{
-    Flex, FlexAlign, FlexJustify, Link, MessageBar, MessageBarIntent, Table, TableBody, TableCell,
-    TableHeader, TableHeaderCell, TableRow,
+    Flex, FlexAlign, FlexJustify, Link, Table, TableBody, TableCell, TableHeader, TableHeaderCell,
+    TableRow, Timestamp,
 };
 
 use super::{DashboardData, TableSkeletonRows};
 use crate::components::RunStatusBadge;
+use crate::errors::{friendly_error, ErrorBar};
 use crate::server::RunSummary;
 
 const SKELETON_ROW_COUNT: usize = 6;
-
-/// `Today, 09:35` for an RFC 3339 time.
-fn started_label(started_at: &str) -> String {
-    chrono::DateTime::parse_from_rfc3339(started_at).map_or_else(
-        |_| started_at.to_string(),
-        |t| chronon_backend::day_time_label(t.with_timezone(&chrono::Utc), chrono::Utc::now()),
-    )
-}
 
 /// Recent runs: the newest runs with retries folded in, who started them, and a row click to
 /// the run.
@@ -53,11 +46,7 @@ pub fn RecentRunsTable(
                         }.into_any(),
                         Ok(list) => view! { <RecentRunsRows rows=Some(list) /> }.into_any(),
                         Err(_) if data.outage() => ().into_any(),
-                        Err(err) => view! {
-                            <MessageBar intent=MessageBarIntent::Error>
-                                "Failed to load runs: " {err.to_string()}
-                            </MessageBar>
-                        }.into_any(),
+                        Err(err) => view! { <ErrorBar error=friendly_error(&err) /> }.into_any(),
                     })}
                 </Transition>
             </CardContent>
@@ -115,7 +104,7 @@ fn RecentRunsRows(rows: Option<Vec<RunSummary>>) -> impl IntoView {
                                     </Flex>
                                 </TableCell>
                                 <TableCell>
-                                    <Body1>{started_label(&run.started_at)}</Body1>
+                                    <Timestamp value=run.started_at />
                                 </TableCell>
                                 <TableCell>
                                     <Caption1>{run.started_by.short_label()}</Caption1>

@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 use orbital::components::{Caption1, FormHint};
-use orbital::primitives::{Label, MessageBar, MessageBarIntent, Select};
+use orbital::primitives::{Label, Select};
 
 use crate::components::ChrononHelpSectionHeader;
 use crate::server::get_owned_by_options;
@@ -54,9 +54,7 @@ pub fn OwnedBySection(
                         }.into_any()
                     }
                     Err(err) => view! {
-                        <MessageBar intent=MessageBarIntent::Error>
-                            "Failed to load owner choices: " {err.to_string()}
-                        </MessageBar>
+                        <crate::errors::ErrorBar error=crate::errors::friendly_error(&err) />
                     }.into_any(),
                 })}
             </Transition>

@@ -17,7 +17,7 @@ pub fn ChrononIntroHelp() -> impl IntoView {
     help_stack(
         "help-step-chronon-intro",
         "Chronon is the control room for work that should run on a schedule. Think of it like a shared calendar for automated tasks: pick what to run, choose when, and keep a history of every attempt.",
-        Some("Anyone signed in can browse these pages. Changing a schedule or pressing Run Now needs Chronon admin. We will walk the screens one piece at a time."),
+        Some("Every job is listed here, with what you can do on it. Each job has its own access: some you can only see, some you can run or change, and the rest you can ask its owners for. We will walk the screens one piece at a time."),
         &[
             "Job: the calendar entry (what + when)",
             "Script: the recipe the job runs",

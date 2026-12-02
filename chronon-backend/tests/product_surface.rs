@@ -246,10 +246,8 @@ fn server_drop_require_session_on_get_jobs_sad_path() {
 fn job_crud_email_gate_happy_path() {
     let lazy = read_app("lazy_routes.rs");
     assert!(
-        lazy.contains("requires_email_verification=true")
-            && lazy.contains("ChrononJobCreatePage")
-            && lazy.contains("ChrononJobDetailPage"),
-        "job create/detail lazy routes must require email verification"
+        lazy.contains("requires_email_verification=true") && lazy.contains("ChrononJobCreatePage"),
+        "the New job lazy route must require email verification"
     );
 
     let jobs = read_app("server/jobs.rs");
@@ -264,17 +262,27 @@ fn job_crud_email_gate_happy_path() {
 #[test]
 fn job_crud_drop_email_gate_sad_path() {
     let lazy = read_app("lazy_routes.rs");
+    // The job page opens without a verified email; every server fn that writes checks it.
     let email_gates = lazy.matches("requires_email_verification=true").count();
     assert!(
-        email_gates >= 2,
-        "dropping email verification on ChrononVerifiedJob* routes opens job CRUD to unverified sessions"
+        email_gates >= 1,
+        "dropping email verification on the New job route opens job creation to unverified sessions"
     );
     let jobs = read_app("server/jobs.rs");
-    let start = jobs.find("pub async fn update_job").expect("update_job");
-    let body = &jobs[start..start + 550.min(jobs.len() - start)];
+    for write in ["pub async fn update_job", "pub async fn set_job_paused"] {
+        let start = jobs.find(write).expect(write);
+        let body = &jobs[start..start + 550.min(jobs.len() - start)];
+        assert!(
+            body.contains("require_email_verified().await?"),
+            "{write} must keep require_email_verified"
+        );
+    }
+    let runs = read_app("server/runs.rs");
+    let start = runs.find("pub async fn run_job_now").expect("run_job_now");
+    let body = &runs[start..start + 450.min(runs.len() - start)];
     assert!(
         body.contains("require_email_verified().await?"),
-        "update_job must keep require_email_verified"
+        "run_job_now must check the email like the other writes"
     );
 }
 

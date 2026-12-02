@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use leptos::ev;
 use leptos::prelude::*;
-use leptos_router::hooks::use_navigate;
+use leptos_router::hooks::{use_navigate, use_query_map};
 use leptos_router::NavigateOptions;
 use orbital::components::{ContentContainer, SpacingSize, Title3};
 use orbital::primitives::{
@@ -60,7 +60,13 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
 
     // Form state
     let job_name = RwSignal::new(String::new());
-    let selected_script = RwSignal::new(String::new());
+    // `?script=` (from the Scripts page's Schedule it) picks the script up front.
+    let selected_script = RwSignal::new(
+        use_query_map()
+            .get_untracked()
+            .get("script")
+            .unwrap_or_default(),
+    );
     let schedule_type = RwSignal::new(ScheduleType::Cron);
     let cron_expression = RwSignal::new(String::from("0 3 * * *"));
     let timezone = RwSignal::new(String::from("UTC"));
@@ -82,7 +88,7 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
     let max_retries = RwSignal::new(String::from("3"));
     let pool = RwSignal::new(String::from(DEFAULT_POOL));
     let create_loading = RwSignal::new(false);
-    let create_error = RwSignal::new(None::<String>);
+    let create_error = RwSignal::new(None::<crate::errors::FriendlyError>);
 
     // Seed param defaults when the selected script changes.
     Effect::new(move || {
@@ -219,7 +225,7 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                         NavigateOptions::default(),
                     );
                 }),
-                Err(err) => create_error.set(Some(err.to_string())),
+                Err(err) => create_error.set(Some(crate::errors::friendly_error(&err))),
             }
             create_loading.set(false);
         });
@@ -314,11 +320,7 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                         on_create=on_create
                         create_loading=create_loading
                     />
-                    <Show when=move || create_error.get().is_some()>
-                        <MessageBar intent=MessageBarIntent::Error>
-                            {move || create_error.get().unwrap_or_default()}
-                        </MessageBar>
-                    </Show>
+                    {move || create_error.get().map(|e| view! { <crate::errors::ErrorBar error=e /> })}
                 </Flex>
             </Flex>
             </div>

@@ -90,7 +90,7 @@ pub fn RunNowDialog(
         loading,
         on_started,
     } = props;
-    let error = RwSignal::new(None::<String>);
+    let error = RwSignal::new(None::<crate::errors::FriendlyError>);
 
     // The dialog owns its data: opening it loads the facts on the client, nothing else on
     // the page.
@@ -100,7 +100,11 @@ pub fn RunNowDialog(
         let id = facts_job_id.clone();
         async move {
             Some(if is_open {
-                Some(get_run_now_facts(id).await.map_err(|e| e.to_string()))
+                Some(
+                    get_run_now_facts(id)
+                        .await
+                        .map_err(|e| crate::errors::friendly_error(&e)),
+                )
             } else {
                 None
             })
@@ -129,6 +133,7 @@ pub fn RunNowDialog(
     });
 
     let submit_job_id = job_id;
+    let submit_job_name = job_name.clone();
     let on_submit = Callback::new(move |_| {
         if run_disabled.get_untracked() {
             return;
@@ -144,6 +149,7 @@ pub fn RunNowDialog(
         loading.set(true);
         submit_run_now(
             submit_job_id.clone(),
+            submit_job_name.clone(),
             serde_json::Value::Object(params),
             loading,
             error,
@@ -172,16 +178,10 @@ pub fn RunNowDialog(
                         <div data-testid="run-now-dialog">
                             {move || match facts.get() {
                                 Some(Some(Ok(f))) => view! { <RunNowBody facts=f fields=fields /> }.into_any(),
-                                Some(Some(Err(e))) => view! {
-                                    <MessageBar intent=MessageBarIntent::Error>{e}</MessageBar>
-                                }.into_any(),
+                                Some(Some(Err(e))) => view! { <crate::errors::ErrorBar error=e /> }.into_any(),
                                 _ => view! { <Spinner /> }.into_any(),
                             }}
-                            <Show when=move || error.get().is_some() fallback=|| ()>
-                                <MessageBar intent=MessageBarIntent::Error>
-                                    {move || error.get().unwrap_or_default()}
-                                </MessageBar>
-                            </Show>
+                            {move || error.get().map(|e| view! { <crate::errors::ErrorBar error=e /> })}
                         </div>
                     </DialogContent>
                     <DialogActions>

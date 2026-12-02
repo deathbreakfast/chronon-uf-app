@@ -1,20 +1,8 @@
 use leptos::prelude::*;
 use orbital::components::{Body1, Caption2, Card, CardContent};
-use orbital::primitives::{Grid, GridConfig, GridItem, Link};
+use orbital::primitives::{Grid, GridConfig, GridItem, Link, Timestamp};
 
 use crate::server::RunDetail;
-
-/// `2026-11-24 03:00:12 UTC` from an RFC 3339 string; the raw string when it doesn't parse.
-fn time_text(rfc3339: &str) -> String {
-    chrono::DateTime::parse_from_rfc3339(rfc3339).map_or_else(
-        |_| rfc3339.to_string(),
-        |t| {
-            t.with_timezone(&chrono::Utc)
-                .format("%Y-%m-%d %H:%M:%S UTC")
-                .to_string()
-        },
-    )
-}
 
 /// `older_than_days: 14 (stored: 30)` lines: the values this run used, and the stored value
 /// where it differed.
@@ -49,10 +37,10 @@ pub fn RunInfoGrid(
     };
     let run = detail.run;
     let job_href = chronon_backend::chronon_job_path(&run.job_id);
-    let finished = run
-        .finished_at
-        .as_deref()
-        .map_or_else(|| "Not finished yet".to_string(), time_text);
+    let finished = run.finished_at.clone().map_or_else(
+        || view! { <Body1>"Not finished yet"</Body1> }.into_any(),
+        |at| view! { <Timestamp value=at /> }.into_any(),
+    );
     let duration = run
         .duration_ms
         .map_or_else(|| "\u{2014}".to_string(), chronon_backend::duration_words);
@@ -73,10 +61,10 @@ pub fn RunInfoGrid(
                     <GridItem><Body1 attr:data-testid="run-started-by">{detail.started_by_label}</Body1></GridItem>
 
                     <GridItem><Caption2 class=class_names.label>"Started"</Caption2></GridItem>
-                    <GridItem><Body1>{time_text(&run.started_at)}</Body1></GridItem>
+                    <GridItem><span data-testid="run-started-at"><Timestamp value=run.started_at.clone() /></span></GridItem>
 
                     <GridItem><Caption2 class=class_names.label>"Finished"</Caption2></GridItem>
-                    <GridItem><Body1>{finished}</Body1></GridItem>
+                    <GridItem><span data-testid="run-finished-at">{finished}</span></GridItem>
 
                     <GridItem><Caption2 class=class_names.label>"Duration"</Caption2></GridItem>
                     <GridItem><Body1>{duration}</Body1></GridItem>

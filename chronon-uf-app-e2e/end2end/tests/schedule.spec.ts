@@ -22,7 +22,10 @@ test.describe("pw-chronon-schedule", () => {
     const preview = dialog.getByTestId("schedule-dialog-preview");
     await expect(preview.locator("thead")).toContainText("Now");
     await expect(preview.locator("thead")).toContainText("After you save");
-    await expect(preview.locator("strong[data-changed='true']").first()).toContainText("04:00");
+    await expect(preview.locator("strong[data-changed='true'] time").first()).toHaveAttribute(
+      "datetime",
+      /T04:00/,
+    );
     await expect(page.getByTestId("schedule-dialog-summary")).toContainText(
       "Saving makes revision 2.",
     );
@@ -32,7 +35,10 @@ test.describe("pw-chronon-schedule", () => {
       timeout: 60_000,
     });
     await expect(page.getByTestId("schedule-card-sentence")).toHaveText("Every day at 04:00 UTC");
-    await expect(page.getByTestId("schedule-card-next-runs")).toContainText("04:00");
+    await expect(page.getByTestId("schedule-card-next-runs").locator("time").first()).toHaveAttribute(
+      "datetime",
+      /T04:00/,
+    );
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForHydrated(page);

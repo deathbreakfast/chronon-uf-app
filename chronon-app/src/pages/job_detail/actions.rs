@@ -9,7 +9,6 @@ use crate::server::{
     run_job_now, update_job, JobStatus, ScriptParam, UpdateJobOutcome, UpdateJobRequest,
 };
 
-use super::components::format_conflict;
 use super::loaded::JobPageCtx;
 
 #[derive(Clone, Copy)]
@@ -54,9 +53,10 @@ pub(super) fn open_run_now(open: RwSignal<bool>, loading: RwSignal<bool>) {
 /// Queues a run with the dialog's values, then hands the new run id to `on_started`.
 pub(super) fn submit_run_now(
     job_id: String,
+    job_name: String,
     params: serde_json::Value,
     loading: RwSignal<bool>,
-    error: RwSignal<Option<String>>,
+    error: RwSignal<Option<crate::errors::FriendlyError>>,
     on_started: Callback<String>,
 ) {
     spawn_local_scoped(async move {
@@ -66,7 +66,7 @@ pub(super) fn submit_run_now(
                 on_started.run(run_id);
             }
             Err(e) => {
-                error.set(Some(e.to_string()));
+                error.set(Some(crate::errors::friendly_named_error(&e, &job_name, "")));
                 loading.set(false);
             }
         }
@@ -76,7 +76,7 @@ pub(super) fn submit_run_now(
 pub(super) fn make_edit_callback(
     ctx: JobPageCtx,
     form: JobDetailFormState,
-    save_error: RwSignal<Option<String>>,
+    save_error: RwSignal<Option<crate::errors::FriendlyError>>,
     seed_params: impl Fn() -> HashMap<String, RwSignal<String>> + Send + Sync + 'static,
 ) -> Callback<()> {
     Callback::new(move |()| {
@@ -99,7 +99,7 @@ pub(super) fn make_save_callback(
     form: JobDetailFormState,
     script_params: Memo<Vec<ScriptParam>>,
     save_loading: RwSignal<bool>,
-    save_error: RwSignal<Option<String>>,
+    save_error: RwSignal<Option<crate::errors::FriendlyError>>,
 ) -> Callback<ev::MouseEvent> {
     Callback::new(move |_: ev::MouseEvent| {
         if save_loading.get() {
@@ -114,7 +114,10 @@ pub(super) fn make_save_callback(
             }
             Err(errors) => {
                 form.param_errors.set(errors);
-                save_error.set(Some("Fix the marked parameters before saving.".to_string()));
+                save_error.set(Some(crate::errors::FriendlyError::new(
+                    "Fix the marked parameters",
+                    "Each one says what it needs. Then save again.",
+                )));
                 return;
             }
         };
@@ -138,9 +141,9 @@ pub(super) fn make_save_callback(
                     ctx.is_editing.set(false);
                 }
                 Ok(conflict @ UpdateJobOutcome::Conflict { .. }) => {
-                    save_error.set(Some(format_conflict(&conflict)));
+                    save_error.set(crate::errors::stale_revision(&conflict));
                 }
-                Err(e) => save_error.set(Some(e.to_string())),
+                Err(e) => save_error.set(Some(crate::errors::friendly_job_error(&e, &job))),
             }
             save_loading.set(false);
         });
@@ -149,7 +152,7 @@ pub(super) fn make_save_callback(
 
 pub(super) fn make_cancel_callback(
     ctx: JobPageCtx,
-    save_error: RwSignal<Option<String>>,
+    save_error: RwSignal<Option<crate::errors::FriendlyError>>,
 ) -> Callback<ev::MouseEvent> {
     Callback::new(move |_: ev::MouseEvent| {
         save_error.set(None);

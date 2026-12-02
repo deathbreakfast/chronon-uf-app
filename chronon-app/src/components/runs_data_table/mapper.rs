@@ -65,10 +65,7 @@ pub fn run_to_record(row: RunSummary) -> DataRecord {
             "attempts".into(),
             DataValue::Text(attempts_label(row.attempts)),
         ),
-        (
-            "started_at".into(),
-            DataValue::Text(crate::utils::format_started_at(&row.started_at)),
-        ),
+        ("started_at".into(), DataValue::Text(row.started_at.clone())),
         ("duration".into(), DataValue::Text(duration_label(&row))),
         ("started_by".into(), DataValue::Text(started_by_text(&row))),
     ]);

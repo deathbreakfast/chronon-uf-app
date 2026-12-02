@@ -177,7 +177,7 @@ pub(super) fn JobDetailLoaded(
             .unwrap_or_default()
     });
     let save_loading = RwSignal::new(false);
-    let save_error = RwSignal::new(None::<String>);
+    let save_error = RwSignal::new(None::<crate::errors::FriendlyError>);
     let on_edit = make_edit_callback(ctx, form, save_error, move || {
         param_signals_for_edit(
             &script_params.get_untracked(),
@@ -189,7 +189,7 @@ pub(super) fn JobDetailLoaded(
 
     // ── Run now ─────────────────────────────────
     let run_now_loading = RwSignal::new(false);
-    let run_now_error = RwSignal::new(None::<String>);
+    let run_now_error = RwSignal::new(None::<crate::errors::FriendlyError>);
     let run_now_dialog_open = RwSignal::new(false);
     let run_started = RwSignal::new(None::<RunStarted>);
     let run_now_disabled = Memo::new(move |_| run_now_loading.get() || is_editing.get());

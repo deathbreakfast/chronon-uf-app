@@ -1,15 +1,15 @@
-use std::fmt::Write as _;
 use std::sync::Arc;
 
 use leptos::prelude::*;
 use orbital::components::{Body1Strong, Caption1, SpacingSize};
-use orbital::primitives::{Code, ColumnType, DataTableColumnDef, Flex, FlexAlign};
+use orbital::primitives::{
+    Badge, BadgeAppearance, BadgeColor, Code, ColumnType, DataTableColumnDef, Flex, FlexAlign,
+    Timestamp, TimestampStyle,
+};
 use orbital_data::DataRecord;
 use turf::inline_style_sheet_values;
 
-use crate::components::{
-    format_run_time, relative_to_now, ChrononHelpColumnHeader, JobStatusBadge, RunStatusBadge,
-};
+use crate::components::{ChrononHelpColumnHeader, JobStatusBadge, RunStatusBadge};
 use crate::server::RunStatus;
 use crate::JobStatus;
 
@@ -88,27 +88,23 @@ pub fn jobs_table_columns() -> Vec<DataTableColumnDef> {
             .parse::<u32>()
             .ok()
             .filter(|n| *n > 1);
+        let time = (!at.is_empty()).then(|| view! { <Timestamp value=at.clone() /> });
+        let attempts = attempts.map(|n| view! { <Caption1>{format!("· {n} attempts")}</Caption1> });
         let view = match (status, at.is_empty()) {
-            (Some(status), _) => {
-                let mut text = if at.is_empty() {
-                    String::new()
-                } else {
-                    format_run_time(&at)
-                };
-                if let Some(n) = attempts {
-                    let _ = write!(text, " · {n} attempts");
-                }
-                view! {
-                    <Flex align=FlexAlign::Center gap=SpacingSize::Size80.flex_gap()>
-                        <RunStatusBadge status=status />
-                        <Caption1>{text}</Caption1>
-                    </Flex>
-                }
-                .into_any()
+            (Some(status), _) => view! {
+                <Flex align=FlexAlign::Center gap=SpacingSize::Size80.flex_gap()>
+                    <RunStatusBadge status=status />
+                    {time}
+                    {attempts}
+                </Flex>
             }
-            (None, false) => view! { <span>{format_run_time(&at)}</span> }.into_any(),
-            // Last run status arrives with the runs work; until then show a dash.
-            (None, true) => view! { <span>"\u{2014}"</span> }.into_any(),
+            .into_any(),
+            (None, false) => view! { <Flex align=FlexAlign::Center>{time}</Flex> }.into_any(),
+            // Hidden from readers without View.
+            (None, true) if field(&record, "your_access") == "No access" => {
+                view! { <span>"\u{2014}"</span> }.into_any()
+            }
+            (None, true) => view! { <span>"Hasn't run yet"</span> }.into_any(),
         };
         view! { <div data-testid="jobs-last-run-cell">{view}</div> }.into_any()
     });
@@ -133,13 +129,35 @@ pub fn jobs_table_columns() -> Vec<DataTableColumnDef> {
         } else {
             view! {
                 <Flex vertical=true>
-                    <span>{format_run_time(&next)}</span>
-                    <Caption1>{relative_to_now(&next)}</Caption1>
+                    <Timestamp value=next.clone() />
+                    <Timestamp value=next style=TimestampStyle::Relative />
                 </Flex>
             }
             .into_any()
         };
         view! { <div data-testid="jobs-next-run-cell">{view}</div> }.into_any()
+    });
+
+    // The owning team, with a Yours tag on the reader's teams' jobs.
+    let owner_view = Arc::new(|record: DataRecord| {
+        let owner = field(&record, "owner");
+        let yours = field(&record, "yours") == "true";
+        let owner = if owner.is_empty() {
+            "\u{2014}".to_string()
+        } else {
+            owner
+        };
+        view! {
+            <Flex align=FlexAlign::Center gap=SpacingSize::Size80.flex_gap() attr:data-testid="jobs-owner-cell">
+                <span>{owner}</span>
+                {yours.then(|| view! {
+                    <span data-testid="jobs-yours-badge">
+                        <Badge appearance=BadgeAppearance::Tint color=BadgeColor::Brand>"Yours"</Badge>
+                    </span>
+                })}
+            </Flex>
+        }
+        .into_any()
     });
 
     // The reader's role on each job; "No access" rows stay listed so people can ask.
@@ -166,7 +184,9 @@ pub fn jobs_table_columns() -> Vec<DataTableColumnDef> {
         DataTableColumnDef::new("name", "Job")
             .with_sortable(false)
             .with_cell_view(name_view),
-        DataTableColumnDef::new("owner", "Owner").with_sortable(false),
+        DataTableColumnDef::new("owner", "Owner")
+            .with_sortable(false)
+            .with_cell_view(owner_view),
         DataTableColumnDef::new("your_access", "Your access")
             .with_sortable(false)
             .with_cell_view(access_view),

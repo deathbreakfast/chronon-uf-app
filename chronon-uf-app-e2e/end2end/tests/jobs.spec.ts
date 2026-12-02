@@ -15,7 +15,7 @@ test.describe("pw-chronon-jobs", () => {
     });
     await expect(row.getByTestId("jobs-schedule-cell")).toContainText("Every hour");
     await expect(row.getByTestId("jobs-schedule-cell")).toContainText("0 * * * *");
-    await expect(row.getByTestId("jobs-next-run-cell")).toContainText(/UTC|Paused/);
+    await expect(row.getByTestId("jobs-next-run-cell").locator("time[datetime]").first()).toBeAttached();
     await expect(page.getByTestId("jobs-create-button")).toBeVisible();
     await page.goto(`/chronon/jobs/${encodeURIComponent(seeded.fixtures.job_id)}`, {
       waitUntil: "domcontentloaded",

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use leptos::prelude::*;
-use orbital::primitives::{ColumnType, DataTableColumnDef};
+use orbital::primitives::{ColumnType, DataTableColumnDef, Timestamp};
 use orbital_data::DataRecord;
 
 use crate::components::RunStatusBadge;
@@ -24,6 +24,19 @@ pub fn runs_table_columns(show_job_column: bool) -> Vec<DataTableColumnDef> {
         view! { <RunStatusBadge status=status /> }.into_any()
     });
 
+    let started_view = Arc::new(|record: DataRecord| {
+        let at = record
+            .get("started_at")
+            .map(orbital_data::DataValue::display_string)
+            .unwrap_or_default();
+        view! {
+            <span data-testid="runs-started-cell">
+                {(!at.is_empty()).then(|| view! { <Timestamp value=at /> })}
+            </span>
+        }
+        .into_any()
+    });
+
     let mut cols = Vec::new();
     if show_job_column {
         cols.push(DataTableColumnDef::new("job_name", "Job").with_sortable(false));
@@ -35,7 +48,11 @@ pub fn runs_table_columns(show_job_column: bool) -> Vec<DataTableColumnDef> {
             .with_cell_view(result_view),
     );
     cols.push(DataTableColumnDef::new("attempts", "Attempts").with_sortable(false));
-    cols.push(DataTableColumnDef::new("started_at", "Started").with_sortable(false));
+    cols.push(
+        DataTableColumnDef::new("started_at", "Started")
+            .with_sortable(false)
+            .with_cell_view(started_view),
+    );
     cols.push(DataTableColumnDef::new("duration", "Duration").with_sortable(false));
     cols.push(DataTableColumnDef::new("started_by", "Started by").with_sortable(false));
     cols

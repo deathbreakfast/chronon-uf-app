@@ -1,8 +1,8 @@
 use leptos::prelude::*;
 use orbital::components::{Body1, Caption1, Card, CardContent, CardHeader, EmptyState, Subtitle2};
 use orbital::primitives::{
-    Flex, FlexAlign, FlexJustify, Link, MessageBar, MessageBarIntent, Table, TableBody, TableCell,
-    TableHeader, TableHeaderCell, TableRow,
+    Flex, FlexAlign, FlexJustify, Link, Table, TableBody, TableCell, TableHeader, TableHeaderCell,
+    TableRow,
 };
 
 use super::{DashboardData, TableSkeletonRows};
@@ -39,9 +39,7 @@ pub fn ComingUpCard(
                         Ok(rows) => view! { <ComingUpTable rows=Some(rows) /> }.into_any(),
                         Err(_) if data.outage() => ().into_any(),
                         Err(e) => view! {
-                            <MessageBar intent=MessageBarIntent::Error>
-                                {format!("Couldn't load the next runs: {e}")}
-                            </MessageBar>
+                            <crate::errors::ErrorBar error=crate::errors::friendly_error(&e) />
                         }.into_any(),
                     })}
                 </Transition>

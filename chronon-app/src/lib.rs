@@ -120,13 +120,13 @@
 //!
 //! ```rust,ignore
 //! use chronon_app::{
-//!     ChrononJobsPage, get_jobs_page, create_job, update_job, Job, UpdateJobRequest,
+//!     ChrononJobsPage, get_jobs_page, create_job, update_job, Job, JobsShow, UpdateJobRequest,
 //! };
 //! use chronon_backend::{CreateJobRequest, CreateJobScheduleType};
 //! use orbital_paging::PageRequest;
 //!
 //! // ChrononJobsPage loads get_jobs_page for the index:
-//! let page = get_jobs_page(PageRequest::default()).await?;
+//! let page = get_jobs_page(PageRequest::default(), JobsShow::default()).await?;
 //! let first: &Job = page.items.first().expect("scheduled job");
 //! assert_eq!(first.name, "nightly-sync");
 //!
@@ -285,6 +285,7 @@ use uf_product_macros::uf_app;
 mod components;
 #[cfg(feature = "e2e-lab")]
 pub mod e2e_lab;
+pub mod errors;
 /// Help spotlight tour inventory for Chronon ops routes.
 pub mod help_steps;
 mod layout;
@@ -318,8 +319,8 @@ pub use server::{
     get_runs_caption, get_runs_page, get_scripts, get_scripts_page, list_chronon_job_pools,
     run_job_now, update_job, Attention, AttentionItem, AttentionKind, ChrononPoolPickRow,
     ChrononPoolProvider, ComingUpRun, DashboardChartPoint, DashboardChartSeries, DashboardStats,
-    Job, JobRevision, JobStatus, JobWeek, RecentRun, Run, RunAttempt, RunDetail, RunNowFacts,
-    RunStatus, RunSummary, Script, ScriptParam, StartedBy, UpdateJobRequest,
+    Job, JobRevision, JobStatus, JobWeek, JobsShow, RecentRun, Run, RunAttempt, RunDetail,
+    RunNowFacts, RunStatus, RunSummary, Script, ScriptParam, StartedBy, UpdateJobRequest,
     CHRONON_ADMIN_PERMISSION,
 };
 

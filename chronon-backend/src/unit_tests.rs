@@ -28,6 +28,8 @@ fn sample_job(name: &str, script: &str, status: JobStatus) -> Job {
         timeout_ms: None,
         retry_max_attempts: 0,
         retry_base_delay_ms: 0,
+        yours: false,
+        owner_team: String::new(),
     }
 }
 
@@ -458,12 +460,14 @@ fn apply_scripts_page_query_filters_by_description_happy_path() {
             signature: "cleanup()".into(),
             params: vec![],
             description: Some("nightly".into()),
+            used_by: vec![],
         },
         Script {
             name: "report".into(),
             signature: "report()".into(),
             params: vec![],
             description: None,
+            used_by: vec![],
         },
     ];
     let request = PageRequest {
@@ -754,4 +758,101 @@ fn apply_update_payload_omitted_pool_keeps_stored_happy_path() {
     };
     let updated = apply_update_payload_to_job(existing, &payload).expect("update");
     assert_eq!(updated.pool.as_deref(), Some("chronon-mve-a"));
+}
+
+fn owned(name: &str, yours: bool) -> Job {
+    let mut job = sample_job(name, "cleanup", JobStatus::Active);
+    job.yours = yours;
+    job
+}
+
+fn page_request(offset: u32, limit: u32) -> PageRequest {
+    PageRequest {
+        offset,
+        limit,
+        quick_search: None,
+        filter: None,
+        sort: None,
+        cursor: None,
+    }
+}
+
+fn names(jobs: &[Job]) -> Vec<&str> {
+    jobs.iter().map(|j| j.name.as_str()).collect()
+}
+
+#[test]
+fn order_jobs_for_puts_yours_first_then_by_name_happy_path() {
+    let mut jobs = vec![
+        owned("delta", false),
+        owned("charlie", true),
+        owned("alpha", false),
+        owned("bravo", true),
+    ];
+    order_jobs_for(&mut jobs, JobsShow::YoursFirst);
+    assert_eq!(names(&jobs), ["bravo", "charlie", "alpha", "delta"]);
+}
+
+#[test]
+fn order_jobs_for_only_yours_hides_other_teams_jobs() {
+    let mut jobs = vec![owned("alpha", false), owned("bravo", true)];
+    order_jobs_for(&mut jobs, JobsShow::OnlyYours);
+    assert_eq!(names(&jobs), ["bravo"]);
+}
+
+#[test]
+fn order_jobs_for_everyone_is_by_name() {
+    let mut jobs = vec![owned("bravo", true), owned("alpha", false)];
+    order_jobs_for(&mut jobs, JobsShow::Everyone);
+    assert_eq!(names(&jobs), ["alpha", "bravo"]);
+}
+
+#[test]
+fn order_jobs_for_owning_nothing_keeps_name_order_sad() {
+    let mut jobs = vec![owned("bravo", false), owned("alpha", false)];
+    order_jobs_for(&mut jobs, JobsShow::YoursFirst);
+    assert_eq!(names(&jobs), ["alpha", "bravo"]);
+    order_jobs_for(&mut jobs, JobsShow::OnlyYours);
+    assert_eq!(names(&jobs), Vec::<&str>::new());
+}
+
+#[test]
+fn jobs_page_keeps_yours_first_across_pages() {
+    let jobs = vec![
+        owned("alpha", false),
+        owned("bravo", true),
+        owned("charlie", false),
+        owned("delta", true),
+        owned("echo", false),
+    ];
+    let first = jobs_page(jobs.clone(), &page_request(0, 2), JobsShow::YoursFirst);
+    assert_eq!(names(&first.items), ["bravo", "delta"]);
+    assert!(first.has_more);
+    assert_eq!(first.total_count, Some(5));
+    let second = jobs_page(jobs.clone(), &page_request(2, 2), JobsShow::YoursFirst);
+    assert_eq!(names(&second.items), ["alpha", "charlie"]);
+    assert_eq!(second.total_count, None);
+    let last = jobs_page(jobs, &page_request(4, 2), JobsShow::YoursFirst);
+    assert_eq!(names(&last.items), ["echo"]);
+    assert!(!last.has_more);
+}
+
+#[test]
+fn jobs_page_only_yours_counts_only_theirs() {
+    let jobs = vec![
+        owned("alpha", false),
+        owned("bravo", true),
+        owned("delta", true),
+    ];
+    let page = jobs_page(jobs, &page_request(0, 20), JobsShow::OnlyYours);
+    assert_eq!(names(&page.items), ["bravo", "delta"]);
+    assert_eq!(page.total_count, Some(2));
+}
+
+#[test]
+fn jobs_show_round_trips_query_values() {
+    for show in JobsShow::ALL {
+        assert_eq!(JobsShow::from_query(show.query_value()), show);
+    }
+    assert_eq!(JobsShow::from_query("bogus"), JobsShow::YoursFirst);
 }

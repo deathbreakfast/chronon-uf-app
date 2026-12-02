@@ -2,7 +2,7 @@ use leptos::prelude::*;
 use orbital::components::{Caption1, SpacingSize};
 use orbital::primitives::{
     Button, ButtonAppearance, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface,
-    DialogTitle, Flex, MessageBar, MessageBarIntent,
+    DialogTitle, Flex,
 };
 
 use crate::components::{format_run_time, NextRunsTable, ScheduleFields};
@@ -10,7 +10,6 @@ use crate::server::{update_job, JobStatus, SchedulePreview, UpdateJobOutcome, Up
 
 use super::super::display::display_timezone;
 use super::super::loaded::JobPageCtx;
-use super::pause_dialog::format_conflict;
 use super::schedule_card::upcoming_runs;
 
 /// What saving does, for the caption under the preview.
@@ -42,7 +41,7 @@ pub fn ScheduleDialog(
     let timezone = RwSignal::new(String::new());
     let preview = RwSignal::new(SchedulePreview::default());
     let saving = RwSignal::new(false);
-    let error = RwSignal::new(None::<String>);
+    let error = RwSignal::new(None::<crate::errors::FriendlyError>);
     // Revision the dialog opened on; a newer one at save time is a conflict.
     let opened_revision = RwSignal::new(0u32);
 
@@ -100,8 +99,11 @@ pub fn ScheduleDialog(
                     ctx.refresh.run(());
                     open.set(false);
                 }
-                Ok(conflict) => error.set(Some(format_conflict(&conflict))),
-                Err(e) => error.set(Some(e.to_string())),
+                Ok(conflict) => error.set(crate::errors::stale_revision(&conflict)),
+                Err(e) => error.set(Some(crate::errors::friendly_job_error(
+                    &e,
+                    &ctx.job.get_untracked(),
+                ))),
             }
             saving.set(false);
         });
@@ -131,13 +133,9 @@ pub fn ScheduleDialog(
                                             }
                                         }}
                                     </Caption1>
-                                    <Show when=move || error.get().is_some()>
-                                        <div data-testid="schedule-dialog-error">
-                                            <MessageBar intent=MessageBarIntent::Warning>
-                                                {move || error.get().unwrap_or_default()}
-                                            </MessageBar>
-                                        </div>
-                                    </Show>
+                                    {move || error.get().map(|e| view! {
+                                        <crate::errors::ErrorBar error=e testid="schedule-dialog-error" />
+                                    })}
                                 </Flex>
                             </Show>
                         </div>

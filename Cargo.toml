@@ -150,10 +150,10 @@ uf-valence-backend-mem = { git = "https://github.com/unified-field-dev/valence",
 uf-valence-backend-sqlite = { git = "https://github.com/unified-field-dev/valence", branch = "main" }
 uf-valence-backend-sql = { git = "https://github.com/unified-field-dev/valence", branch = "main" }
 uf-valence-schema-dsl = { git = "https://github.com/unified-field-dev/valence", branch = "main" }
-chronon-core = { git = "https://github.com/unified-field-dev/chronon", branch = "main" }
-chronon-executor = { git = "https://github.com/unified-field-dev/chronon", branch = "main" }
-chronon-scheduler = { git = "https://github.com/unified-field-dev/chronon", branch = "main" }
-chronon-telemetry = { git = "https://github.com/unified-field-dev/chronon", branch = "main" }
+chronon-core = { git = "https://github.com/deathbreakfast/chronon", branch = "main" }
+chronon-executor = { git = "https://github.com/deathbreakfast/chronon", branch = "main" }
+chronon-scheduler = { git = "https://github.com/deathbreakfast/chronon", branch = "main" }
+chronon-telemetry = { git = "https://github.com/deathbreakfast/chronon", branch = "main" }
 orbital-paging = { git = "https://github.com/unified-field-dev/orbital", branch = "main" }
 orbital-data = { git = "https://github.com/unified-field-dev/orbital", branch = "main" }
 orbital-ui = { git = "https://github.com/unified-field-dev/orbital", branch = "main" }
@@ -188,3 +188,11 @@ uf-integrations = { git = "https://github.com/deathbreakfast/unified-field-produ
 uf-product = { git = "https://github.com/deathbreakfast/unified-field-product", branch = "main" }
 uf-product-macros = { git = "https://github.com/deathbreakfast/unified-field-product", branch = "main" }
 uf-search-core = { git = "https://github.com/deathbreakfast/unified-field-product", branch = "main" }
+
+# Script descriptions (ScriptDescriptor::description) are on the deathbreakfast chronon fork's
+# main ahead of unified-field-dev. Drop these once it lands there.
+[patch."https://github.com/unified-field-dev/chronon"]
+chronon-core = { git = "https://github.com/deathbreakfast/chronon", branch = "main" }
+chronon-executor = { git = "https://github.com/deathbreakfast/chronon", branch = "main" }
+chronon-scheduler = { git = "https://github.com/deathbreakfast/chronon", branch = "main" }
+chronon-telemetry = { git = "https://github.com/deathbreakfast/chronon", branch = "main" }

@@ -9,10 +9,14 @@ pub use recent_runs_table::RecentRunsTable;
 pub use stats_grid::ChrononStatsGrid;
 
 use leptos::prelude::*;
+use leptos_router::components::A;
 use orbital::components::{
     Body1, ContentContainer, Skeleton, SkeletonItem, SkeletonItemSize, SpacingSize, Title3,
 };
-use orbital::primitives::{Flex, TableCell, TableCellLayout, TableRow};
+use orbital::primitives::{
+    Button, ButtonAppearance, Flex, MessageBar, MessageBarActions, MessageBarBody,
+    MessageBarIntent, MessageBarTitle, TableCell, TableCellLayout, TableRow,
+};
 
 use crate::live::use_chronon_poll_tick;
 use crate::server::{
@@ -83,6 +87,7 @@ pub fn ChrononDashboardPage() -> impl IntoView {
                     <Title3>"Chronon"</Title3>
                     <Body1>"Scheduled jobs on this site: what needs you, and what runs next."</Body1>
                 </Flex>
+                <MemberNotice data=data />
                 <NeedsAttentionCard data=data />
                 <ChrononStatsGrid data=data />
                 <ComingUpCard data=data />
@@ -90,6 +95,36 @@ pub fn ChrononDashboardPage() -> impl IntoView {
             </Flex>
         </ContentContainer>
     }
+}
+
+/// For someone who can view only some jobs: how many they see, and that the numbers on the
+/// page leave the rest out. Nothing when they can view every job.
+#[component]
+fn MemberNotice(data: DashboardData) -> impl IntoView {
+    // Inside a Transition so server render and hydration read the resource the same way.
+    let notice = move || {
+        let attention = data.attention.get()?.ok()?;
+        (attention.jobs_you_can_see < attention.jobs_total).then(|| {
+            view! {
+                <div data-testid="chronon-member-notice">
+                    <MessageBar intent=MessageBarIntent::Info>
+                        <MessageBarBody>
+                            <MessageBarTitle>
+                                {format!("You can see {} of {} jobs", attention.jobs_you_can_see, attention.jobs_total)}
+                            </MessageBarTitle>
+                            "The numbers on this page leave out jobs you can't view. Jobs lists every job, so you can ask its owners for access."
+                        </MessageBarBody>
+                        <MessageBarActions>
+                            <A href=crate::paths::JOBS>
+                                <Button appearance=ButtonAppearance::Secondary>"Open Jobs"</Button>
+                            </A>
+                        </MessageBarActions>
+                    </MessageBar>
+                </div>
+            }
+        })
+    };
+    view! { <Transition fallback=|| ()>{notice}</Transition> }
 }
 
 /// Placeholder table rows while a dashboard table loads; the real headers stay above them.

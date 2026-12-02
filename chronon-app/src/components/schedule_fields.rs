@@ -8,11 +8,11 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use leptos::prelude::*;
-use orbital::components::{Caption1, FormHint, SpacingSize};
+use orbital::components::{FormHint, SpacingSize};
 use orbital::primitives::{
     Combobox, ComboboxBind, ComboboxOption, Field, FieldInjection, FieldValidationState, Flex,
     Input, InputAppearance, InputType, Select, Table, TableBody, TableCell, TableHeader,
-    TableHeaderCell, TableRow,
+    TableHeaderCell, TableRow, Timestamp, TimestampStyle,
 };
 
 use crate::server::{preview_schedule, ScheduleField, SchedulePreview};
@@ -157,22 +157,21 @@ pub fn NextRunsTable(
                         let rows = after.len().max(prior.as_ref().map_or(0, Vec::len));
                         (0..rows)
                             .map(|i| {
-                                let new = after.get(i).cloned().unwrap_or_default();
+                                let new: String = after.get(i).cloned().unwrap_or_default();
                                 let old = prior.as_ref().map(|p| p.get(i).cloned().unwrap_or_default());
                                 let changed = old.as_ref().is_some_and(|o| o != &new);
-                                let new_text = format_run_time(&new);
-                                let rel = relative_to_now(&new);
+                                let shown = new.clone();
                                 view! {
                                     <TableRow>
-                                        {old.map(|o| view! { <TableCell>{format_run_time(&o)}</TableCell> })}
+                                        {old.map(|o| view! { <TableCell><Timestamp value=o /></TableCell> })}
                                         <TableCell>
                                             {if changed {
-                                                view! { <strong data-changed="true">{new_text}</strong> }.into_any()
+                                                view! { <strong data-changed="true"><Timestamp value=shown /></strong> }.into_any()
                                             } else {
-                                                view! { <span>{new_text}</span> }.into_any()
+                                                view! { <span><Timestamp value=shown /></span> }.into_any()
                                             }}
                                         </TableCell>
-                                        <TableCell><Caption1>{rel}</Caption1></TableCell>
+                                        <TableCell><Timestamp value=new style=TimestampStyle::Relative /></TableCell>
                                     </TableRow>
                                 }
                             })

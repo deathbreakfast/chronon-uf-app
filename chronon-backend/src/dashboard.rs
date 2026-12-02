@@ -250,6 +250,7 @@ fn failed_item(job: &CoreJob, group: &RunGroup<'_>, now: DateTime<Utc>) -> Optio
         ),
         detail,
         run_id: Some(root.run_id.clone()),
+        yours: false,
     })
 }
 
@@ -303,6 +304,7 @@ fn paused_item(job: &CoreJob, pause: Option<&PauseInfo>, now: DateTime<Utc>) -> 
         title: format!("{} is paused", job.job_name),
         detail,
         run_id: None,
+        yours: false,
     }
 }
 
@@ -343,6 +345,7 @@ fn missed_item(
             effective_job_pool(job.pool.as_deref())
         ),
         run_id: None,
+        yours: false,
     })
 }
 
@@ -406,6 +409,7 @@ pub fn attention_from<S: BuildHasher>(
                 .filter(|g| g.first().is_some_and(|r| r.scheduled_for >= today_start))
                 .count(),
         ),
+        ..Attention::default()
     }
 }
 

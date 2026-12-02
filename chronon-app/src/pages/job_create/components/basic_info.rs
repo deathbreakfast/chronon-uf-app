@@ -1,8 +1,7 @@
 use leptos::prelude::*;
 use orbital::components::Subtitle2;
 use orbital::primitives::{
-    Field, Grid, GridConfig, GridItem, Input, InputAppearance, MessageBar, MessageBarIntent,
-    Select, Skeleton, SkeletonItem,
+    Field, Grid, GridConfig, GridItem, Input, InputAppearance, Select, Skeleton, SkeletonItem,
 };
 use turf::inline_style_sheet_values;
 
@@ -102,8 +101,11 @@ pub fn BasicInfoSection(
                                                         script.name,
                                                         script.params.len()
                                                     );
+                                                    // Marked so a script picked up front (`?script=`)
+                                                    // holds once the options exist.
+                                                    let picked = selected_script.get_untracked() == name;
                                                     view! {
-                                                        <option value=name>{display}</option>
+                                                        <option value=name selected=picked>{display}</option>
                                                     }
                                                 }).collect_view()}
                                             </Select>
@@ -129,9 +131,7 @@ pub fn BasicInfoSection(
                                     }.into_any()
                                 }
                                 Err(err) => view! {
-                                    <MessageBar intent=MessageBarIntent::Error>
-                                        "Failed to load scripts: " {err.to_string()}
-                                    </MessageBar>
+                                    <crate::errors::ErrorBar error=crate::errors::friendly_error(&err) />
                                 }.into_any(),
                             })}
                         </Transition>

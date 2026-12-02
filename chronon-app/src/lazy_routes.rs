@@ -71,7 +71,10 @@ impl LazyRoute for ChrononVerifiedJobCreateRoute {
     }
 }
 
-/// Lazy `/chronon/jobs/:job_id` (email-verified).
+/// Lazy `/chronon/jobs/:job_id`.
+///
+/// Anyone signed in can open a job the list shows; the server functions that write
+/// (save, Run now, pause) check for a verified email instead of this route.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ChrononVerifiedJobDetailRoute;
 
@@ -82,12 +85,7 @@ impl LazyRoute for ChrononVerifiedJobDetailRoute {
     }
 
     fn view(_this: Self) -> AnyView {
-        view! {
-            <uf_product::routes::RequireAuthenticated requires_email_verification=true>
-                <ChrononJobDetailPage />
-            </uf_product::routes::RequireAuthenticated>
-        }
-        .into_any()
+        view! { <ChrononJobDetailPage /> }.into_any()
     }
 }
 

@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 use orbital::components::FormHint;
-use orbital::primitives::{MessageBar, MessageBarIntent, Select};
+use orbital::primitives::Select;
 
 use crate::server::{list_chronon_job_pools, ChrononPoolPickRow};
 
@@ -38,9 +38,7 @@ pub fn JobPoolSelect(
                     }.into_any()
                 }
                 Err(err) => view! {
-                    <MessageBar intent=MessageBarIntent::Error>
-                        "Failed to load worker pools: " {err.to_string()}
-                    </MessageBar>
+                    <crate::errors::ErrorBar error=crate::errors::friendly_error(&err) />
                 }.into_any(),
             })}
         </Transition>

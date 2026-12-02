@@ -68,4 +68,6 @@ allow-git = [
     # Resource access ships on these forks first; drop with the [patch] entries in Cargo.toml.
     "https://github.com/deathbreakfast/gauge",
     "https://github.com/deathbreakfast/unified-field-product",
+    # Script descriptions (ScriptDescriptor::description); drop with the chronon [patch] entries.
+    "https://github.com/deathbreakfast/chronon",
 ]

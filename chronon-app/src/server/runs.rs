@@ -8,7 +8,8 @@ use orbital_paging::{Page, PageRequest};
 
 #[cfg(feature = "ssr")]
 use super::ssr_utils::{
-    model_run_to_app_run, require_session, resolve_job_id, resolve_job_names_for_model_runs,
+    model_run_to_app_run, require_email_verified, require_session, resolve_job_id,
+    resolve_job_names_for_model_runs,
 };
 use super::{JobWeek, Run, RunAttempt, RunDetail, RunNowFacts, RunSummary};
 
@@ -416,7 +417,7 @@ pub async fn get_run_now_facts(
 ///
 /// Needs Run on the job (Run now and Run again both come here). The run records the
 /// session's actor (who started it) and the parameters it used; that person is checked
-/// again when the run starts.
+/// again when the run starts. Like every write, it needs a verified email.
 #[uf_product_macros::server]
 pub async fn run_job_now(
     /// Unique identifier of the job to run immediately.
@@ -426,6 +427,7 @@ pub async fn run_job_now(
 ) -> Result<String, ServerFnError> {
     let ctx = higgs::Higgs::from_request().await?;
     require_session(&ctx)?;
+    require_email_verified().await?;
     chronon_backend::validate_job_id(&job_id).map_err(|e| ServerFnError::new(e.to_string()))?;
     let backend = super::ssr_utils::chronon_backend()?;
     let backend = backend.as_ref();

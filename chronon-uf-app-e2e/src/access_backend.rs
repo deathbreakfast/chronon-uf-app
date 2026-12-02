@@ -18,8 +18,8 @@ use gauge::types::{
     PrincipalRefDto,
 };
 use uf_product::access::{
-    AccessEntry, AccessError, AccessView, PrincipalKind, PrincipalRef, PrincipalResults, RequestId,
-    ResourceAccessBackend, ResourceRef, Role,
+    owned_resource_ids, AccessEntry, AccessError, AccessView, PrincipalKind, PrincipalRef,
+    PrincipalResults, RequestId, ResourceAccessBackend, ResourceRef, Role,
 };
 use valence::Valence;
 
@@ -349,6 +349,75 @@ impl ResourceAccessBackend for GaugeResourceAccess {
         first
             .map(RequestId)
             .ok_or_else(|| backend_err("send the request", "you already have this access"))
+    }
+
+    /// Jobs the actor, or a group they're in, is an Owner or Can edit on.
+    ///
+    /// Someone outside the Chronon admin group can only hold Edit through a grant of their
+    /// own or a team's, so holding Edit is the answer. An admin holds Edit on every job
+    /// through the group's default ownership, so for them the job's rows decide, through
+    /// the shared rule ([`owned_resource_ids`]) that leaves default ownership out.
+    async fn owned_by(&self, actor: &PrincipalRef, kind: &str) -> Result<Vec<String>, AccessError> {
+        if kind != CHRONON_JOB_KIND {
+            return Ok(Vec::new());
+        }
+        let v = session().await?;
+        let me = actor.id.trim_start_matches("user:").to_string();
+        let mut principals = vec![
+            PrincipalRef {
+                kind: PrincipalKind::User,
+                id: me.clone(),
+                label: actor.label.clone(),
+            },
+            PrincipalRef {
+                kind: PrincipalKind::User,
+                id: format!("user:{me}"),
+                label: actor.label.clone(),
+            },
+        ];
+        // Groups the actor can't read are groups they aren't in.
+        let groups = gauge::service::list_groups(&v, None)
+            .await
+            .unwrap_or_default();
+        let mut is_admin = false;
+        for group in groups {
+            let member = group
+                .members
+                .iter()
+                .any(|m| m.id.trim_start_matches("user:") == me);
+            if !member {
+                continue;
+            }
+            is_admin |= group.id == self.admin_group_id;
+            principals.push(PrincipalRef {
+                kind: PrincipalKind::Group,
+                id: group.id,
+                label: group.name,
+            });
+        }
+
+        let mut ids: Vec<String> = crate::e2e_valence::e2e_chronon_backend()
+            .list_jobs()
+            .await
+            .iter()
+            .map(chronon_backend::core_job_resource_id)
+            .collect();
+        ids.sort();
+        ids.dedup();
+        let mut owned = Vec::new();
+        for id in ids {
+            let resource = ResourceRef::new(CHRONON_JOB_KIND, id.clone());
+            let is_owned = if is_admin {
+                let view = self.access(&resource).await?;
+                !owned_resource_ids([(id.as_str(), view.entries.iter())], &principals).is_empty()
+            } else {
+                actor_holds(&v, CHRONON_JOB, &resource, ResourceAction::Edit).await?
+            };
+            if is_owned {
+                owned.push(id);
+            }
+        }
+        Ok(owned)
     }
 
     async fn can(&self, resource: &ResourceRef, action: &str) -> Result<bool, AccessError> {
