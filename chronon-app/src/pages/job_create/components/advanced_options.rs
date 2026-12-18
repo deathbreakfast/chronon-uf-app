@@ -10,13 +10,11 @@ use crate::components::{ChrononHelpSectionHeader, JobPoolSelect};
 
 use super::FormSectionCard;
 
-/// Expandable advanced job configuration inputs (concurrency, timeout, retries, worker pool).
+/// Expandable advanced job configuration inputs (timeout, retries, worker pool).
 #[component]
 pub fn AdvancedOptionsSection(
     /// Two-way signal controlling whether to show advanced.
     show_advanced: RwSignal<bool>,
-    /// Two-way signal holding the concurrency limit.
-    concurrency: RwSignal<String>,
     /// Two-way signal holding the timeout seconds.
     timeout_seconds: RwSignal<String>,
     /// Two-way signal holding the max retries.
@@ -69,7 +67,7 @@ pub fn AdvancedOptionsSection(
                         title="Advanced Options"
                         info=view! {
                             <Caption1>
-                                "Concurrency limits parallel runs. Timeout stops a run after the given seconds. Max retries re-attempts failed runs. Worker pool picks which workers claim the runs."
+                                "Timeout stops a run after the given seconds. Max retries re-attempts failed runs. Worker pool picks which workers claim the runs."
                             </Caption1>
                         }.into_any()
                     />
@@ -82,8 +80,7 @@ pub fn AdvancedOptionsSection(
 
                 <Show when=move || !show_advanced.get()>
                     <Caption2 class=class_names.muted>
-                        "Concurrency: " {move || concurrency.get()}
-                        " | Timeout: " {move || timeout_seconds.get()} "s"
+                        "Timeout: " {move || timeout_seconds.get()} "s"
                         " | Retries: " {move || max_retries.get()}
                         " | Pool: " {move || pool.get()}
                     </Caption2>
@@ -94,16 +91,7 @@ pub fn AdvancedOptionsSection(
                     motion=collapse_motion
                 >
                     <div class=class_names.expanded_panel>
-                        <Grid config=GridConfig::with_gaps(3, 16, 16)>
-                            <GridItem>
-                                <div class=class_names.form_field>
-                                    <Label>"Concurrency"</Label>
-                                    <Input appearance=InputAppearance { input_type: Signal::from(InputType::Number), ..Default::default() }
-                                        bind=concurrency
-    attr:max="10"
-                                    />
-                                </div>
-                            </GridItem>
+                        <Grid config=GridConfig::with_gaps(2, 16, 16)>
                             <GridItem>
                                 <div class=class_names.form_field>
                                     <Label>"Timeout (seconds)"</Label>

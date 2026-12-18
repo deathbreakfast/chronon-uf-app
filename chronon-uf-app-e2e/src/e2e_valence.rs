@@ -10,7 +10,7 @@ use chronon_coordinator::{
     snapshot_job_actor_from_valence, validate_external_job_actor_json, ChrononCoordinatorBackend,
     Job, JobRevision, Result as ChrononResult, Run, ScheduleKind, ScriptRegistry,
 };
-use chronon_core::{Result as CoreResult, RunStatus, ScriptContext};
+use chronon_core::{OnBusy, Result as CoreResult, RunStatus, ScriptContext};
 use chronon_executor::ScriptDescriptor;
 use gauge::manifest_sync::{
     sync_permission_manifests, PermissionDomainInput, PermissionInput, PermissionManifestInput,
@@ -67,6 +67,12 @@ pub struct FixtureIds {
     pub rerun_job_id: String,
     pub rerun_job_name: String,
     pub rerun_run_id: String,
+    /// Runs one at a time, set to skip when busy, with a run going: Run now is refused.
+    pub busy_job_id: String,
+    pub busy_job_name: String,
+    /// Runs one at a time, set to queue, with a run going and one waiting for a slot.
+    pub queue_full_job_id: String,
+    pub queue_full_job_name: String,
 }
 
 /// Jobs the resource-access specs change, one per story so lanes never share one.
@@ -120,6 +126,10 @@ pub const E2E_OPS_PURGE_JOB_NAME: &str = "purge-expired-sessions";
 pub const E2E_THUMBNAILS_JOB_NAME: &str = "nightly-thumbnails";
 /// Platform ops job the rerun story runs again.
 pub const E2E_RERUN_JOB_NAME: &str = "e2e-cache-purge";
+/// Full job set to skip when busy; Run now on it is refused.
+pub const E2E_BUSY_JOB_NAME: &str = "e2e-full-export";
+/// Full job set to queue; its queued run waits for a slot.
+pub const E2E_QUEUE_FULL_JOB_NAME: &str = "e2e-full-reindex";
 
 /// While set, the lab coordinator fails every run read, as a coordinator that stopped
 /// answering would; list pages show their load error with Try again.
@@ -462,6 +472,26 @@ impl ChrononCoordinatorBackend for LocalBackend {
             .get_job(job_id)
             .await
             .ok_or_else(|| chronon_core::ChrononError::JobNotFound(job_id.into()))?;
+        // The claim check Chronon runs: a full job set to skip when busy refuses Run now.
+        let active = self
+            .runs
+            .lock()
+            .expect("runs lock")
+            .iter()
+            .filter(|r| {
+                r.job_id.as_deref() == Some(job.job_id.as_str())
+                    && matches!(r.status, RunStatus::Claimed | RunStatus::Running)
+            })
+            .count();
+        if job.on_busy == OnBusy::Skip
+            && active >= usize::try_from(job.concurrency.max(1)).unwrap_or(1)
+        {
+            return Err(chronon_core::ChrononError::Busy {
+                job_id: job.job_id.clone(),
+                active: i64::try_from(active).unwrap_or(i64::MAX),
+                limit: job.concurrency,
+            });
+        }
         let now = Utc::now();
         let mut run = Run::new(job.script_name.clone(), now);
         run.job_id = Some(job.job_id.clone());
@@ -746,6 +776,10 @@ async fn bootstrap_chronon_fixtures(
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;
 
+    let busy_job_id = seed_full_job(local, valence, E2E_BUSY_JOB_NAME, OnBusy::Skip).await?;
+    let queue_full_job_id =
+        seed_full_job(local, valence, E2E_QUEUE_FULL_JOB_NAME, OnBusy::Queue).await?;
+
     let access_job_id = seed_manual_job(coordinator, valence, E2E_ACCESS_JOB_NAME).await?;
     let request_job_id = seed_manual_job(coordinator, valence, E2E_REQUEST_JOB_NAME).await?;
     let refused_job_id = seed_manual_job(coordinator, valence, E2E_REFUSED_JOB_NAME).await?;
@@ -797,7 +831,53 @@ async fn bootstrap_chronon_fixtures(
         rerun_job_id,
         rerun_job_name: E2E_RERUN_JOB_NAME.into(),
         rerun_run_id,
+        busy_job_id,
+        busy_job_name: E2E_BUSY_JOB_NAME.into(),
+        queue_full_job_id,
+        queue_full_job_name: E2E_QUEUE_FULL_JOB_NAME.into(),
     })
+}
+
+/// A Run now job that runs one at a time, with a run going since ten minutes ago. A
+/// `Queue` job also gets a queued run waiting for the slot.
+async fn seed_full_job(
+    local: &LocalBackend,
+    valence: &Valence,
+    name: &str,
+    on_busy: OnBusy,
+) -> anyhow::Result<String> {
+    let coordinator: &dyn ChrononCoordinatorBackend = local;
+    let mut job = Job::new(name, E2E_SCRIPT_NAME);
+    job.schedule_kind = ScheduleKind::Manual;
+    job.enabled = true;
+    job.script_sig_hash = "e2e-sig".into();
+    job.concurrency = 1;
+    job.on_busy = on_busy;
+    let job_id = job.job_id.clone();
+    coordinator
+        .upsert_job_with_valence(valence, job)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let actor_json = coordinator
+        .get_job(&job_id)
+        .await
+        .map(|j| j.actor_json)
+        .unwrap_or_default();
+    let started = Utc::now() - chrono::Duration::minutes(10);
+    let mut going = Run::new(E2E_SCRIPT_NAME.to_string(), started);
+    going.job_id = Some(job_id.clone());
+    going.status = RunStatus::Running;
+    going.started_at = Some(started);
+    going.actor_json = actor_json.clone();
+    local.store_run(going);
+    if on_busy != OnBusy::Skip {
+        let mut waiting = Run::new(E2E_SCRIPT_NAME.to_string(), Utc::now());
+        waiting.job_id = Some(job_id.clone());
+        waiting.status = RunStatus::Queued;
+        waiting.actor_json = actor_json;
+        local.store_run(waiting);
+    }
+    Ok(job_id)
 }
 
 /// A daily job whose one run, half an hour ago, failed on its only attempt.

@@ -104,6 +104,7 @@
 //!     run_once_at: None,
 //!     params: serde_json::json!({}),
 //!     concurrency: 1,
+//!     on_busy: chronon_backend::OnBusy::Skip,
 //!     timeout_seconds: 60,
 //!     max_retries: 0,
 //! };
@@ -131,6 +132,7 @@
 //!     run_once_at: None,
 //!     params: serde_json::json!({}),
 //!     concurrency: 1,
+//!     on_busy: chronon_backend::OnBusy::Skip,
 //!     timeout_seconds: 60,
 //!     max_retries: 0,
 //!     pool: None,
@@ -252,6 +254,8 @@
 //!     retry_base_delay_ms: 0,
 //!     yours: false,
 //!     owner_team: String::new(),
+//!     on_busy: chronon_backend::OnBusy::Skip,
+//!     always_queues: false,
 //! };
 //! let redacted = redact_job_params_for_non_admin(job, false);
 //! assert_eq!(redacted.params, serde_json::json!({}));
@@ -317,24 +321,26 @@ pub use revision::{
     redact_revision_snapshot, revision_settings_text, revision_summary,
 };
 pub use runs::{
-    actor_is_system, actor_person_id, apply_run_summary_query, coerce_script_param, day_label,
-    describe_cron, duration_words, find_run_group, fold_runs, group_runs, if_it_fails_words,
-    is_schedule_fire_time, job_week, last_run_of, param_field_text, retry_caption, run_attempts,
+    active_runs, actor_is_system, actor_person_id, apply_run_summary_query, busy_error_text,
+    coerce_script_param, day_label, describe_cron, duration_words, find_run_group, fold_runs,
+    group_runs, if_it_fails_words, is_schedule_fire_time, job_week, last_run_of,
+    mark_waiting_for_slot, param_field_text, parse_busy_error, retry_caption, run_attempts,
     run_now_user_ids, run_title, runs_caption, schedule_line, started_by, started_by_label,
-    summarize_group, when_words, RunGroup, RunResultFilter, RunTimeFilter, RunsTableFilters,
+    summarize_group, waiting_for_slot, when_words, RunGroup, RunResultFilter, RunTimeFilter,
+    RunsTableFilters, BUSY_ERROR_PREFIX,
 };
 pub use schedule::{
     actor_label, actor_label_named, actor_user_id, apply_create_schedule,
     apply_update_payload_to_job, build_create_job_model, describe, describe_run_once,
-    is_system_actor, next_runs, parse_run_once_datetime, pause_info_from_revisions,
-    preview_schedule_at, recompute_next_run_for_cron, revision_conflict, schedule_text_for_job,
-    validate_cron, ChrononScheduleError, FieldError, PauseInfo, ScheduleField, SchedulePreview,
-    MANUAL_SCHEDULE_TEXT,
+    is_system_actor, next_runs, parse_run_once_datetime, parse_runs_at_once,
+    pause_info_from_revisions, preview_schedule_at, recompute_next_run_for_cron, revision_conflict,
+    schedule_text_for_job, validate_cron, ChrononScheduleError, FieldError, PauseInfo,
+    ScheduleField, SchedulePreview, MANUAL_SCHEDULE_TEXT, MAX_RUNS_AT_ONCE,
 };
 pub use types::{
     Attention, AttentionItem, AttentionKind, ComingUpRun, CreateJobRequest, CreateJobScheduleType,
     DashboardChartPoint, DashboardChartSeries, DashboardStats, DayResult, Job, JobRevision,
-    JobStatus, JobWeek, JobWeekDay, JobsShow, LastRunFailure, RecentRun, Run, RunAttempt,
+    JobStatus, JobWeek, JobWeekDay, JobsShow, LastRunFailure, OnBusy, RecentRun, Run, RunAttempt,
     RunDetail, RunNowFacts, RunStatus, RunSummary, Script, ScriptParam, StartedBy,
     UpdateJobOutcome, UpdateJobRequest, JOBS_PAGE_SIZE, JOB_RUNS_PAGE_SIZE, RUNS_PAGE_SIZE,
     SCRIPTS_PAGE_SIZE,

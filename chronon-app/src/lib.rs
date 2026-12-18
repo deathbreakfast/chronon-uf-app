@@ -139,6 +139,7 @@
 //!     run_once_at: None,
 //!     params: serde_json::json!({}),
 //!     concurrency: 1,
+//!     on_busy: chronon_backend::OnBusy::Skip,
 //!     timeout_seconds: 60,
 //!     max_retries: 0,
 //!     pool: None,

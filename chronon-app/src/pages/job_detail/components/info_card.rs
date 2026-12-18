@@ -111,7 +111,7 @@ pub fn JobInfoCard(
                     </GridItem>
 
                     <GridItem><Caption2 class=class_names.label>"Runs at once"</Caption2></GridItem>
-                    <GridItem><Body1>{move || job.with(|j| j.concurrency.max(1).to_string())}</Body1></GridItem>
+                    <GridItem><Body1 attr:data-testid="job-detail-runs-at-once">{move || job.with(|j| j.concurrency.max(1).to_string())}</Body1></GridItem>
 
                     <GridItem><Caption2 class=class_names.label>"Times out after"</Caption2></GridItem>
                     <GridItem><Body1>{move || job.with(|j| timeout_text(j.timeout_ms))}</Body1></GridItem>

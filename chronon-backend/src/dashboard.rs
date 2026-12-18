@@ -204,7 +204,7 @@ fn next_scheduled_run(job: &CoreJob, now: DateTime<Utc>) -> Option<DateTime<Utc>
             ScheduleKind::RunOnce => job
                 .run_once_at
                 .filter(|at| *at > now && job.run_once_completed_at.is_none()),
-            ScheduleKind::Manual => None,
+            ScheduleKind::Manual | ScheduleKind::Child { .. } => None,
         })
 }
 
@@ -495,7 +495,7 @@ pub fn coming_up_from(
                     .filter(|at| *at > now && job.run_once_completed_at.is_none())
                     .into_iter()
                     .collect(),
-                ScheduleKind::Manual => Vec::new(),
+                ScheduleKind::Manual | ScheduleKind::Child { .. } => Vec::new(),
             };
             times.into_iter().map(move |at| (at, job))
         })

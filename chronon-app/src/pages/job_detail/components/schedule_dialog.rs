@@ -82,6 +82,8 @@ pub fn ScheduleDialog(
             enabled: j.status == JobStatus::Active,
             pool: None,
             expected_revision: Some(opened_revision.get_untracked()),
+            concurrency: None,
+            on_busy: None,
         };
         saving.set(true);
         error.set(None);

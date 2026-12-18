@@ -166,6 +166,10 @@ pub(super) fn JobDetailLoaded(
         pool: RwSignal::new(effective_job_pool(initial.pool.as_deref()).to_string()),
         params: RwSignal::new(HashMap::default()),
         param_errors: RwSignal::new(HashMap::default()),
+        concurrency: crate::components::ConcurrencyValues::new(
+            initial.concurrency.max(1),
+            initial.on_busy,
+        ),
     };
     let script_params = Memo::new(move |_| {
         let script_name = job_sig.with(|j| j.script_name.clone());
