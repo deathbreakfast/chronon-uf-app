@@ -4,14 +4,15 @@ use orbital::components::{Card, CardHeader, SpacingSize, Subtitle2};
 use orbital::primitives::{Button, ButtonAppearance, Field, Flex, Input, InputAppearance};
 use turf::inline_style_sheet_values;
 
-use crate::components::JobPoolSelect;
+use crate::components::{ConcurrencyFields, JobPoolSelect};
 use crate::pages::job_create::components::TypedParamFields;
 use crate::server::ScriptParam;
 
 use super::super::actions::JobDetailFormState;
 use super::super::loaded::JobPageCtx;
 
-/// Edit form for the job's name, worker pool and parameters (one typed field each).
+/// Edit form for the job's name, worker pool, parameters (one typed field each), Runs at once
+/// and When all slots are busy.
 ///
 /// The schedule changes through Edit schedule and the state through Pause or Resume.
 #[component]
@@ -63,12 +64,18 @@ pub fn JobEditForm(
                     values=form.params
                     errors=form.param_errors
                 />
+                <ConcurrencyFields
+                    values=form.concurrency
+                    always_queues=Signal::derive(move || ctx.job.with(|j| j.always_queues))
+                />
                 {move || save_error.get().map(|e| view! { <crate::errors::ErrorBar error=e /> })}
                 <Flex gap=SpacingSize::Size120.flex_gap()>
                     <div id="chronon-job-detail-save" data-testid="save-job-button">
                         <Button
                             appearance=ButtonAppearance::Primary
-                            disabled=save_loading
+                            disabled=Signal::derive(move || {
+                                save_loading.get() || form.concurrency.parsed().is_err()
+                            })
                             on_click=Callback::new(move |e| on_save.run(e))
                         >
                             {move || if save_loading.get() { "Saving..." } else { "Save" }}

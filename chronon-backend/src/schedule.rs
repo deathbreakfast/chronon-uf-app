@@ -172,6 +172,33 @@ pub fn recompute_next_run_for_cron(
     Ok(())
 }
 
+/// Highest Runs at once the app offers (the core allows more).
+pub const MAX_RUNS_AT_ONCE: u32 = 10;
+
+/// Runs at once as stored: clamped to 1 through [`MAX_RUNS_AT_ONCE`].
+fn clamped_concurrency(value: u32) -> i32 {
+    i32::try_from(value.clamp(1, MAX_RUNS_AT_ONCE)).unwrap_or(1)
+}
+
+/// Parses the Runs at once field: a whole number from 1 to [`MAX_RUNS_AT_ONCE`].
+///
+/// # Errors
+///
+/// Returns the sentence the field shows when the text is blank, not a number, or out of range.
+///
+/// # Examples
+///
+/// ```
+/// assert_eq!(chronon_backend::parse_runs_at_once(" 3 "), Ok(3));
+/// assert!(chronon_backend::parse_runs_at_once("0").is_err());
+/// ```
+pub fn parse_runs_at_once(text: &str) -> Result<u32, String> {
+    match text.trim().parse::<u32>() {
+        Ok(n) if (1..=MAX_RUNS_AT_ONCE).contains(&n) => Ok(n),
+        _ => Err(format!("Runs at once is 1 to {MAX_RUNS_AT_ONCE}.")),
+    }
+}
+
 /// Builds a persisted Chronon job model from create payload + signature hash.
 ///
 /// # Errors
@@ -191,7 +218,8 @@ pub fn build_create_job_model(
     let mut job = CoreJob::new(&job_name, &script_name);
     job.script_sig_hash = signature_hash;
     job.params_json = normalized_params(payload.params.clone());
-    job.concurrency = i32::try_from(payload.concurrency.clamp(1, 10)).unwrap_or(10);
+    job.concurrency = clamped_concurrency(payload.concurrency);
+    job.on_busy = payload.on_busy;
     job.timeout_ms = Some(i64::from(payload.timeout_seconds.max(1)) * 1000);
     job.retry_policy_json = serde_json::json!({
         "max_attempts": payload.max_retries.min(10),
@@ -234,6 +262,12 @@ pub fn apply_update_payload_to_job(
     updated_job.enabled = payload.enabled;
     if let Some(pool) = payload.pool.as_deref() {
         updated_job.pool = stored_pool(Some(pool));
+    }
+    if let Some(concurrency) = payload.concurrency {
+        updated_job.concurrency = clamped_concurrency(concurrency);
+    }
+    if let Some(on_busy) = payload.on_busy {
+        updated_job.on_busy = on_busy;
     }
 
     recompute_next_run_for_cron(cron_expr_for_recompute.as_deref(), &mut updated_job)?;
@@ -862,7 +896,7 @@ pub fn schedule_text_for_job(job: &CoreJob) -> String {
         ScheduleKind::RunOnce => job
             .run_once_at
             .map_or_else(|| MANUAL_SCHEDULE_TEXT.to_string(), describe_run_once),
-        ScheduleKind::Manual => MANUAL_SCHEDULE_TEXT.to_string(),
+        ScheduleKind::Manual | ScheduleKind::Child { .. } => MANUAL_SCHEDULE_TEXT.to_string(),
     }
 }
 

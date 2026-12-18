@@ -4,13 +4,13 @@ use orbital::primitives::{
     Button, ButtonAppearance, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface,
     DialogTitle, Field, FieldValidationMessage, FieldValidationState, Flex, Grid, GridConfig,
     GridItem, Input, Link, MessageBar, MessageBarActions, MessageBarBody, MessageBarIntent,
-    MessageBarTitle, Spinner,
+    MessageBarTitle, Spinner, Timestamp, TimestampStyle,
 };
 use orbital_motion::{MotionCurve, OrbitalPresence, PresenceMotion};
 
 use crate::server::{get_run_now_facts, RunNowFacts, ScriptParam};
 
-use super::super::actions::submit_run_now;
+use super::super::actions::{submit_run_now, BusyRefusal, RunNowFailure};
 
 /// What a Run now hands back to the page once the run is queued.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,6 +91,7 @@ pub fn RunNowDialog(
         on_started,
     } = props;
     let error = RwSignal::new(None::<crate::errors::FriendlyError>);
+    let busy = RwSignal::new(None::<BusyRefusal>);
 
     // The dialog owns its data: opening it loads the facts on the client, nothing else on
     // the page.
@@ -124,6 +125,7 @@ pub fn RunNowDialog(
     Effect::new(move |_| {
         if open.get() {
             error.set(None);
+            busy.set(None);
         }
     });
 
@@ -146,13 +148,14 @@ pub fn RunNowDialog(
         }
         let pool = loaded.get_untracked().map(|f| f.pool).unwrap_or_default();
         error.set(None);
+        busy.set(None);
         loading.set(true);
         submit_run_now(
             submit_job_id.clone(),
             submit_job_name.clone(),
             serde_json::Value::Object(params),
             loading,
-            error,
+            RunNowFailure { error, busy },
             Callback::new(move |run_id: String| {
                 open.set(false);
                 on_started.run(RunStarted {
@@ -182,6 +185,12 @@ pub fn RunNowDialog(
                                 _ => view! { <Spinner /> }.into_any(),
                             }}
                             {move || error.get().map(|e| view! { <crate::errors::ErrorBar error=e /> })}
+                            {
+                                let busy_job_name = job_name.clone();
+                                move || busy.get().map(|b| view! {
+                                    <BusyBar refusal=b job_name=busy_job_name.clone() />
+                                })
+                            }
                         </div>
                     </DialogContent>
                     <DialogActions>
@@ -245,7 +254,10 @@ fn RunNowBody(facts: RunNowFacts, fields: RwSignal<Vec<ParamField>>) -> impl Int
             {facts.waits_for_running.then(|| view! {
                 <div data-testid="run-now-waits">
                     <MessageBar intent=MessageBarIntent::Warning>
-                        "A run of this job is already going. The job runs one at a time, so this run waits until that one finishes."
+                        {format!(
+                            "Every slot is taken: the job runs {} at once. This run waits until one finishes.",
+                            facts.concurrency.max(1)
+                        )}
                     </MessageBar>
                 </div>
             })}
@@ -254,6 +266,31 @@ fn RunNowBody(facts: RunNowFacts, fields: RwSignal<Vec<ParamField>>) -> impl Int
             </div>
             <Caption1>"The run records that you started it and the values it used."</Caption1>
         </Flex>
+    }
+}
+
+/// Why Run now started nothing on a full job set to skip when busy.
+#[component]
+fn BusyBar(
+    /// The refusal.
+    refusal: BusyRefusal,
+    /// The job's name.
+    job_name: String,
+) -> impl IntoView {
+    let BusyRefusal { limit, since } = refusal;
+    view! {
+        <div data-testid="run-now-busy">
+            <MessageBar intent=MessageBarIntent::Warning>
+                <MessageBarBody>
+                    {format!("{job_name} runs {limit} at once and its ")}
+                    {since.map_or_else(
+                        || "earlier".into_any(),
+                        |at| view! { <Timestamp value=at style=TimestampStyle::Time /> }.into_any(),
+                    )}
+                    " run is still going. It's set to skip when busy, so Run now waits for that run to finish. Edit the job to queue instead."
+                </MessageBarBody>
+            </MessageBar>
+        </div>
     }
 }
 

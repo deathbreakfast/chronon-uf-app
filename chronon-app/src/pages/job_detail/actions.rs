@@ -4,9 +4,10 @@ use leptos::ev;
 use leptos::prelude::*;
 use leptos::task::spawn_local_scoped;
 
+use crate::components::ConcurrencyValues;
 use crate::pages::job_create::form_state::{build_create_params_by_field, collect_param_values};
 use crate::server::{
-    run_job_now, update_job, JobStatus, ScriptParam, UpdateJobOutcome, UpdateJobRequest,
+    run_job_now, update_job, JobStatus, OnBusy, ScriptParam, UpdateJobOutcome, UpdateJobRequest,
 };
 
 use super::loaded::JobPageCtx;
@@ -17,6 +18,7 @@ pub(super) struct JobDetailFormState {
     pub pool: RwSignal<String>,
     pub params: RwSignal<HashMap<String, RwSignal<String>>>,
     pub param_errors: RwSignal<HashMap<String, String>>,
+    pub concurrency: ConcurrencyValues,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +30,8 @@ struct UpdateFormValues {
     enabled: bool,
     pool: String,
     expected_revision: u32,
+    concurrency: u32,
+    on_busy: OnBusy,
 }
 
 fn build_update_payload_from_values(values: UpdateFormValues) -> UpdateJobRequest {
@@ -39,6 +43,8 @@ fn build_update_payload_from_values(values: UpdateFormValues) -> UpdateJobReques
         enabled: values.enabled,
         pool: Some(values.pool),
         expected_revision: Some(values.expected_revision),
+        concurrency: Some(values.concurrency),
+        on_busy: Some(values.on_busy),
     }
 }
 
@@ -50,13 +56,29 @@ pub(super) fn open_run_now(open: RwSignal<bool>, loading: RwSignal<bool>) {
     }
 }
 
+/// Run now refused because the job is full and set to skip when busy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BusyRefusal {
+    /// The job's Runs at once.
+    pub limit: u32,
+    /// When the oldest run still going started (RFC 3339), when known.
+    pub since: Option<String>,
+}
+
+/// Where a failed Run now shows: the busy warning, or an error bar.
+#[derive(Clone, Copy)]
+pub(super) struct RunNowFailure {
+    pub error: RwSignal<Option<crate::errors::FriendlyError>>,
+    pub busy: RwSignal<Option<BusyRefusal>>,
+}
+
 /// Queues a run with the dialog's values, then hands the new run id to `on_started`.
 pub(super) fn submit_run_now(
     job_id: String,
     job_name: String,
     params: serde_json::Value,
     loading: RwSignal<bool>,
-    error: RwSignal<Option<crate::errors::FriendlyError>>,
+    failure: RunNowFailure,
     on_started: Callback<String>,
 ) {
     spawn_local_scoped(async move {
@@ -66,7 +88,12 @@ pub(super) fn submit_run_now(
                 on_started.run(run_id);
             }
             Err(e) => {
-                error.set(Some(crate::errors::friendly_named_error(&e, &job_name, "")));
+                match chronon_backend::parse_busy_error(&e.to_string()) {
+                    Some((limit, since)) => failure.busy.set(Some(BusyRefusal { limit, since })),
+                    None => failure
+                        .error
+                        .set(Some(crate::errors::friendly_named_error(&e, &job_name, ""))),
+                }
                 loading.set(false);
             }
         }
@@ -90,6 +117,7 @@ pub(super) fn make_edit_callback(
             .set(crate::server::effective_job_pool(job.pool.as_deref()).to_string());
         form.params.set(seed_params());
         form.param_errors.set(HashMap::new());
+        form.concurrency.reset(job.concurrency.max(1), job.on_busy);
         ctx.is_editing.set(true);
     })
 }
@@ -106,6 +134,10 @@ pub(super) fn make_save_callback(
             return;
         }
         save_error.set(None);
+        // Save is off while Runs at once is out of range; the error sits on the field.
+        let Ok(concurrency) = form.concurrency.parsed() else {
+            return;
+        };
         let values = collect_param_values(&form.params.get());
         let params = match build_create_params_by_field(&script_params.get(), &values) {
             Ok(params) => {
@@ -130,6 +162,8 @@ pub(super) fn make_save_callback(
             enabled: job.status == JobStatus::Active,
             pool: form.pool.get(),
             expected_revision: job.revision,
+            concurrency,
+            on_busy: form.concurrency.on_busy_value(),
         });
         save_loading.set(true);
         spawn_local_scoped(async move {
@@ -174,6 +208,8 @@ mod tests {
             enabled: true,
             pool: "chronon-mve-a".to_string(),
             expected_revision: 3,
+            concurrency: 5,
+            on_busy: crate::server::OnBusy::Queue,
         });
 
         assert_eq!(payload.job_name, "job-a");
@@ -183,5 +219,7 @@ mod tests {
         assert!(payload.enabled);
         assert_eq!(payload.pool.as_deref(), Some("chronon-mve-a"));
         assert_eq!(payload.expected_revision, Some(3));
+        assert_eq!(payload.concurrency, Some(5));
+        assert_eq!(payload.on_busy, Some(crate::server::OnBusy::Queue));
     }
 }

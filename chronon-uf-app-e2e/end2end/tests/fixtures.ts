@@ -50,6 +50,12 @@ export type SeedFixtures = {
   rerun_job_id: string;
   rerun_job_name: string;
   rerun_run_id: string;
+  /** Runs one at a time, set to skip when busy, with a run going: Run now is refused. */
+  busy_job_id: string;
+  busy_job_name: string;
+  /** Runs one at a time, set to queue, with a run going and one waiting for a slot. */
+  queue_full_job_id: string;
+  queue_full_job_name: string;
 };
 
 /** All Chronon Help inventory keys — seed as seen so non-tour specs stay quiet. */

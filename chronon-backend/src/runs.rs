@@ -62,7 +62,7 @@ pub fn is_schedule_fire_time(job: &CoreJob, at: DateTime<Utc>) -> bool {
                 == Some(at)
         }
         ScheduleKind::RunOnce => job.run_once_at == Some(at),
-        ScheduleKind::Manual => false,
+        ScheduleKind::Manual | ScheduleKind::Child { .. } => false,
     }
 }
 
@@ -235,7 +235,92 @@ pub fn summarize_group<S: BuildHasher>(
         started_by: started_by(root, &root.run_id, job, names),
         refused_action: crate::access::run_refusal(last).map(|r| r.action),
         params: root.params_json.clone(),
+        waiting_for_slot: last.status == CoreRunStatus::Queued,
     })
+}
+
+/// Claimed and running runs of `job_id`: the ones holding a Runs at once slot.
+pub fn active_runs<'a>(runs: &'a [CoreRun], job_id: &'a str) -> impl Iterator<Item = &'a CoreRun> {
+    runs.iter().filter(move |r| {
+        r.job_id.as_deref() == Some(job_id)
+            && matches!(r.status, CoreRunStatus::Claimed | CoreRunStatus::Running)
+    })
+}
+
+/// Narrows [`RunSummary::waiting_for_slot`] to queued runs whose job is at its Runs at once
+/// limit, counting the claimed and running runs in `runs`.
+pub fn mark_waiting_for_slot(rows: &mut [RunSummary], runs: &[CoreRun], jobs: &[CoreJob]) {
+    let mut active: HashMap<&str, usize> = HashMap::new();
+    for run in runs
+        .iter()
+        .filter(|r| matches!(r.status, CoreRunStatus::Claimed | CoreRunStatus::Running))
+    {
+        if let Some(job_id) = run.job_id.as_deref() {
+            *active.entry(job_id).or_default() += 1;
+        }
+    }
+    for row in rows.iter_mut().filter(|r| r.waiting_for_slot) {
+        let limit = jobs
+            .iter()
+            .find(|j| j.job_id == row.job_id)
+            .map(|j| u32::try_from(j.concurrency.max(1)).unwrap_or(1));
+        row.waiting_for_slot = limit.is_some_and(|limit| {
+            waiting_for_slot(
+                true,
+                active.get(row.job_id.as_str()).copied().unwrap_or(0),
+                limit,
+            )
+        });
+    }
+}
+
+/// Start of the error text `run_job_now` returns when Run now is refused on a full job set
+/// to skip when busy.
+pub const BUSY_ERROR_PREFIX: &str = "job_busy::";
+
+/// Error text for a Run now refused on a full job: its Runs at once and, when known, when the
+/// oldest run still going started (RFC 3339). [`parse_busy_error`] reads it back.
+#[must_use]
+pub fn busy_error_text(limit: i32, since: Option<DateTime<Utc>>) -> String {
+    format!(
+        "{BUSY_ERROR_PREFIX}{}::{}",
+        limit.max(1),
+        since.map(|t| t.to_rfc3339()).unwrap_or_default()
+    )
+}
+
+/// Reads [`busy_error_text`] back out of a server error message: the job's Runs at once and
+/// the start of its oldest run still going.
+///
+/// # Examples
+///
+/// ```
+/// let text = chronon_backend::busy_error_text(2, None);
+/// assert_eq!(chronon_backend::parse_busy_error(&text), Some((2, None)));
+/// assert_eq!(chronon_backend::parse_busy_error("Job x not found"), None);
+/// ```
+#[must_use]
+pub fn parse_busy_error(message: &str) -> Option<(u32, Option<String>)> {
+    let rest = &message[message.find(BUSY_ERROR_PREFIX)? + BUSY_ERROR_PREFIX.len()..];
+    let (limit, since) = rest.split_once("::")?;
+    let limit = limit.trim().parse().ok()?;
+    let since = since.trim();
+    Some((limit, (!since.is_empty()).then(|| since.to_string())))
+}
+
+/// Whether a queued run waits for a slot: its job already has `limit` (or more) runs
+/// claimed or running.
+///
+/// # Examples
+///
+/// ```
+/// assert!(chronon_backend::waiting_for_slot(true, 2, 2));
+/// assert!(!chronon_backend::waiting_for_slot(true, 1, 2));
+/// assert!(!chronon_backend::waiting_for_slot(false, 5, 2));
+/// ```
+#[must_use]
+pub fn waiting_for_slot(queued: bool, active: usize, limit: u32) -> bool {
+    queued && usize::try_from(limit).is_ok_and(|limit| active >= limit)
 }
 
 /// Folds attempts into runs-table rows, newest first. Jobs resolve names and schedules;
