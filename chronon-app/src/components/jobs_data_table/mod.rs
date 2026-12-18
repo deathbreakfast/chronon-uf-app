@@ -9,9 +9,9 @@ use leptos_router::NavigateOptions;
 use orbital::components::{EmptyState, EmptyStateCallToAction, MessageBar, MessageBarIntent};
 use orbital::primitives::{Button, ButtonAppearance, Flex, FlexAlign, Label, Select};
 use orbital::primitives::{
-    DataTable, DataTableEmptyView, DataTableEvents, DataTableFeatures, DataTableHeaderChromeConfig,
-    DataTableNoResultsView, DataTableSource, DataTableToolbarConfig, DataTableToolbarEnd,
-    PagingMode,
+    DataTable, DataTableEmptyView, DataTableErrorView, DataTableEvents, DataTableFeatures,
+    DataTableHeaderChromeConfig, DataTableNoResultsView, DataTableSource, DataTableToolbarConfig,
+    DataTableToolbarEnd, PagingMode,
 };
 use turf::inline_style_sheet_values;
 
@@ -168,6 +168,9 @@ pub fn JobsDataTable(
                         </MessageBar>
                     }) />
                 </DataTableNoResultsView>
+                <DataTableErrorView slot>
+                    <ListLoadError load=load what="jobs" fallback=ViewFn::from(|| ()) />
+                </DataTableErrorView>
             </DataTable>
         </div>
     }
