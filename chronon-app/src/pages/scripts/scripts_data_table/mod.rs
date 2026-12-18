@@ -5,8 +5,9 @@ mod mapper;
 use leptos::prelude::*;
 use orbital::components::MessageBar;
 use orbital::primitives::{
-    DataTable, DataTableEmptyView, DataTableFeatures, DataTableHeaderChromeConfig,
-    DataTableNoResultsView, DataTableSource, DataTableToolbarConfig, MessageBarIntent, PagingMode,
+    DataTable, DataTableEmptyView, DataTableErrorView, DataTableFeatures,
+    DataTableHeaderChromeConfig, DataTableNoResultsView, DataTableSource, DataTableToolbarConfig,
+    MessageBarIntent, PagingMode,
 };
 
 use crate::components::{ListLoad, ListLoadError};
@@ -65,6 +66,9 @@ pub fn ScriptsDataTable(
                         </MessageBar>
                     }) />
                 </DataTableNoResultsView>
+                <DataTableErrorView slot>
+                    <ListLoadError load=load what="scripts" fallback=ViewFn::from(|| ()) />
+                </DataTableErrorView>
             </DataTable>
         </div>
     }

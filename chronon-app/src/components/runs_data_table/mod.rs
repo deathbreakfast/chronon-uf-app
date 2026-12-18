@@ -10,8 +10,9 @@ use orbital::components::{
     Card, CardContent, CardHeader, CardSectionBorder, MessageBar, MessageBarIntent, Subtitle2,
 };
 use orbital::primitives::{
-    DataTable, DataTableEmptyView, DataTableEvents, DataTableFeatures, DataTableHeaderChromeConfig,
-    DataTableLocale, DataTableNoResultsView, DataTableSource, DataTableToolbarConfig, PagingMode,
+    DataTable, DataTableEmptyView, DataTableErrorView, DataTableEvents, DataTableFeatures,
+    DataTableHeaderChromeConfig, DataTableLocale, DataTableNoResultsView, DataTableSource,
+    DataTableToolbarConfig, PagingMode,
 };
 use turf::inline_style_sheet_values;
 
@@ -255,6 +256,9 @@ fn RunsFilledDataTable(
                             </MessageBar>
                         }) />
                     </DataTableNoResultsView>
+                    <DataTableErrorView slot>
+                        <ListLoadError load=load what="runs" fallback=ViewFn::from(|| ()) />
+                    </DataTableErrorView>
                 </DataTable>
             </div>
         }
@@ -289,6 +293,9 @@ fn RunsFilledDataTable(
                             </MessageBar>
                         }) />
                     </DataTableNoResultsView>
+                    <DataTableErrorView slot>
+                        <ListLoadError load=load what="runs" fallback=ViewFn::from(|| ()) />
+                    </DataTableErrorView>
                 </DataTable>
             </div>
         }
