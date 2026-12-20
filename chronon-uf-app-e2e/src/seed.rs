@@ -23,6 +23,10 @@ pub async fn seed_data(
     Json(body): Json<SeedRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let kind = E2eAuthKind::parse(&body.auth);
+
+    // A test that timed out can leave these switched on; every seed starts with the coordinator up.
+    crate::e2e_valence::set_fail_coordinator(false);
+    crate::e2e_valence::set_hold_runs(false);
     write_e2e_auth_kind(&session, kind)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
