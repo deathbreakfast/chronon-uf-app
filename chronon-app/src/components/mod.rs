@@ -13,7 +13,7 @@ mod schedule_fields;
 
 pub use card_surface::{chronon_card_content, chronon_table_page_layout};
 
-pub use concurrency_fields::{on_busy_from_key, on_busy_key, ConcurrencyFields, ConcurrencyValues};
+pub use concurrency_fields::{ConcurrencyFields, ConcurrencyValues};
 pub use help::{ChrononHelpColumnHeader, ChrononHelpSectionHeader};
 pub use job_pool_select::JobPoolSelect;
 pub use job_status_badge::JobStatusBadge;
