@@ -13,6 +13,9 @@ pub fn ActionsSection(
     on_create: Callback<ev::MouseEvent>,
     /// Two-way signal controlling whether create loading is enabled.
     create_loading: RwSignal<bool>,
+    /// True while a field holds a value Create can't send, such as Runs at once 0.
+    #[prop(optional, into)]
+    blocked: Signal<bool>,
 ) -> impl IntoView {
     // Top rule separates actions from the form; Flex has no divider prop.
     let (style_sheet, class_names) = inline_style_sheet_values! {
@@ -41,7 +44,7 @@ pub fn ActionsSection(
             <div id="chronon-job-create-submit" data-testid="create-job">
                 <Button
                     appearance=ButtonAppearance::Primary
-                    disabled=Signal::derive(move || create_loading.get())
+                    disabled=Signal::derive(move || create_loading.get() || blocked.get())
                     on_click=Callback::new(move |ev| on_create.run(ev))
                 >
                     {move || if create_loading.get() { "Creating…" } else { "Create Job" }}

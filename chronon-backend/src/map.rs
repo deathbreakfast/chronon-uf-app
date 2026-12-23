@@ -1,6 +1,6 @@
 //! DTO mappers and pure aggregates backing Chronon job/run server fns.
 
-use chronon_core::{Job as CoreJob, Run as CoreRun, RunStatus as CoreRunStatus};
+use chronon_core::{Job as CoreJob, Run as CoreRun, RunStatus as CoreRunStatus, ScheduleKind};
 
 use crate::access::run_refusal;
 use crate::schedule::{actor_label, is_system_actor, schedule_text_for_job};
@@ -23,6 +23,9 @@ pub fn backend_job_to_job(j: CoreJob) -> Job {
     let retry_base_delay_ms = retry_u64("base_delay_ms").unwrap_or(0);
     let concurrency = u32::try_from(j.concurrency).unwrap_or(1);
     let timeout_ms = j.timeout_ms.and_then(|t| u64::try_from(t).ok());
+    let always_queues =
+        matches!(j.schedule_kind, ScheduleKind::Child { .. }) || j.sharding_json.is_some();
+    let on_busy = j.on_busy;
     Job {
         id: j.job_id,
         name: j.job_name,
@@ -47,6 +50,8 @@ pub fn backend_job_to_job(j: CoreJob) -> Job {
         system_owned,
         your_access: String::new(),
         concurrency,
+        on_busy,
+        always_queues,
         timeout_ms,
         retry_max_attempts,
         retry_base_delay_ms,

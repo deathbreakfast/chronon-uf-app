@@ -101,6 +101,7 @@ async fn summaries_page(
     keep_viewable_runs(&mut runs, &viewable_job_ids(&jobs).await);
     let names = people_names(ctx, &runs).await?;
     let mut rows = chronon_backend::fold_runs(&runs, &jobs, &names);
+    chronon_backend::mark_waiting_for_slot(&mut rows, &runs, &jobs);
     chronon_backend::apply_run_summary_query(&mut rows, &request, chrono::Utc::now());
     let total_count = Some(rows.len() as u64);
     let sliced: Vec<RunSummary> = rows
@@ -384,14 +385,9 @@ pub async fn get_run_now_facts(
         .list_runs(Some(&actual_job_id), None, 0, 200)
         .await
         .map_err(|e| ServerFnError::new(format!("Failed to list runs: {}", e)))?;
-    let going = runs.iter().any(|r| {
-        matches!(
-            r.status,
-            chronon_coordinator::RunStatus::Queued
-                | chronon_coordinator::RunStatus::Claimed
-                | chronon_coordinator::RunStatus::Running
-        )
-    });
+    let limit = u32::try_from(job.concurrency.max(1)).unwrap_or(1);
+    let active = chronon_backend::active_runs(&runs, &actual_job_id).count();
+    let full = chronon_backend::waiting_for_slot(true, active, limit);
     let can_run_now = chronon_coordinator::validate_external_job_actor_json(&job.actor_json)
         .is_ok()
         && can_run_job(&job).await;
@@ -408,7 +404,8 @@ pub async fn get_run_now_facts(
             .map(chronon_backend::duration_words),
         if_it_fails: chronon_backend::if_it_fails_words(&job),
         schedule_line: chronon_backend::schedule_line(&job, chrono::Utc::now()),
-        waits_for_running: job.concurrency <= 1 && going,
+        waits_for_running: full && job.on_busy != chronon_backend::OnBusy::Skip,
+        concurrency: limit,
         can_run_now,
     })
 }
@@ -456,8 +453,29 @@ pub async fn run_job_now(
     let actor = chronon_coordinator::snapshot_actor_json(&valence)
         .map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    backend
+    match backend
         .run_now_with_params_and_actor(&job.job_id, params, Some(actor))
         .await
-        .map_err(|e| ServerFnError::new(format!("Failed to run job: {}", e)))
+    {
+        Ok(run_id) => Ok(run_id),
+        Err(chronon_coordinator::ChrononError::Busy { limit, .. }) => Err(ServerFnError::new(
+            busy_text(backend, &job.job_id, limit).await,
+        )),
+        Err(e) => Err(ServerFnError::new(format!("Failed to run job: {}", e))),
+    }
+}
+
+/// The refusal text for Run now on a full job, with when its oldest run still going started.
+#[cfg(feature = "ssr")]
+async fn busy_text(backend: &dyn ChrononCoordinatorBackend, job_id: &str, limit: i32) -> String {
+    let since = backend
+        .list_runs(Some(job_id), None, 0, RUNS_FILTER_SCAN_CAP)
+        .await
+        .ok()
+        .and_then(|runs| {
+            chronon_backend::active_runs(&runs, job_id)
+                .map(|r| r.started_at.unwrap_or(r.scheduled_for))
+                .min()
+        });
+    chronon_backend::busy_error_text(limit, since)
 }

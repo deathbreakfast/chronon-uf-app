@@ -196,3 +196,8 @@ chronon-core = { git = "https://github.com/deathbreakfast/chronon", branch = "ma
 chronon-executor = { git = "https://github.com/deathbreakfast/chronon", branch = "main" }
 chronon-scheduler = { git = "https://github.com/deathbreakfast/chronon", branch = "main" }
 chronon-telemetry = { git = "https://github.com/deathbreakfast/chronon", branch = "main" }
+
+# Runs at once (OnBusy re-exports) is on the deathbreakfast chronon-coordinator fork's main
+# ahead of unified-field-dev. Drop this once it lands there.
+[patch."https://github.com/unified-field-dev/chronon-coordinator"]
+chronon-coordinator = { git = "https://github.com/deathbreakfast/chronon-coordinator", branch = "main" }

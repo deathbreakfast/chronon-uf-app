@@ -30,6 +30,8 @@ fn sample_job(name: &str, script: &str, status: JobStatus) -> Job {
         retry_base_delay_ms: 0,
         yours: false,
         owner_team: String::new(),
+        on_busy: crate::OnBusy::Skip,
+        always_queues: false,
     }
 }
 
@@ -298,6 +300,7 @@ fn build_create_job_model_manual_defaults_happy_path() {
         run_once_at: None,
         params: serde_json::json!({"retain_days": 7}),
         concurrency: 99,
+        on_busy: crate::OnBusy::Skip,
         timeout_seconds: 120,
         max_retries: 55,
         pool: None,
@@ -321,6 +324,7 @@ fn build_create_job_model_rejects_empty_job_name_sad() {
         run_once_at: None,
         params: serde_json::json!({}),
         concurrency: 1,
+        on_busy: crate::OnBusy::Skip,
         timeout_seconds: 60,
         max_retries: 0,
         pool: None,
@@ -342,6 +346,7 @@ fn build_create_job_model_rejects_empty_cron_sad() {
         run_once_at: None,
         params: serde_json::json!({}),
         concurrency: 1,
+        on_busy: crate::OnBusy::Skip,
         timeout_seconds: 60,
         max_retries: 0,
         pool: None,
@@ -603,6 +608,8 @@ fn apply_update_payload_to_job_normalizes_null_params_happy_path() {
         enabled: false,
         pool: None,
         expected_revision: None,
+        concurrency: None,
+        on_busy: None,
     };
     let updated = apply_update_payload_to_job(existing, &payload).expect("update");
     assert_eq!(updated.job_name, "new-name");
@@ -622,9 +629,192 @@ fn apply_update_payload_to_job_counts_revision_up_happy_path() {
         enabled: true,
         pool: None,
         expected_revision: Some(3),
+        concurrency: None,
+        on_busy: None,
     };
     let updated = apply_update_payload_to_job(existing, &payload).expect("update");
     assert_eq!(updated.current_revision, 4);
+}
+
+fn update_payload(concurrency: Option<u32>, on_busy: Option<OnBusy>) -> UpdateJobRequest {
+    UpdateJobRequest {
+        job_name: "nightly".into(),
+        cron_expr: Some("0 3 * * *".into()),
+        timezone: None,
+        params: serde_json::json!({}),
+        enabled: true,
+        pool: None,
+        expected_revision: None,
+        concurrency,
+        on_busy,
+    }
+}
+
+#[test]
+fn apply_update_payload_sets_runs_at_once_and_on_busy_happy_path() {
+    let existing = CoreJob::new("nightly", "cleanup_script");
+    let payload = update_payload(Some(5), Some(OnBusy::Queue));
+    let updated = apply_update_payload_to_job(existing, &payload).expect("update");
+    assert_eq!(updated.concurrency, 5);
+    assert_eq!(updated.on_busy, OnBusy::Queue);
+}
+
+#[test]
+fn apply_update_payload_keeps_runs_at_once_when_unset_happy_path() {
+    let mut existing = CoreJob::new("nightly", "cleanup_script");
+    existing.concurrency = 4;
+    existing.on_busy = OnBusy::QueueOne;
+    let updated =
+        apply_update_payload_to_job(existing, &update_payload(None, None)).expect("update");
+    assert_eq!(updated.concurrency, 4);
+    assert_eq!(updated.on_busy, OnBusy::QueueOne);
+}
+
+#[test]
+fn apply_update_payload_clamps_runs_at_once_sad() {
+    let low = apply_update_payload_to_job(
+        CoreJob::new("a", "cleanup_script"),
+        &update_payload(Some(0), None),
+    )
+    .expect("update");
+    assert_eq!(low.concurrency, 1);
+    let high = apply_update_payload_to_job(
+        CoreJob::new("b", "cleanup_script"),
+        &update_payload(Some(50), None),
+    )
+    .expect("update");
+    assert_eq!(high.concurrency, 10);
+}
+
+#[test]
+fn build_create_job_model_stores_on_busy_happy_path() {
+    let payload = CreateJobRequest {
+        job_name: "thumbs".into(),
+        script_name: "cleanup_script".into(),
+        schedule_type: CreateJobScheduleType::Manual,
+        cron_expr: None,
+        timezone: None,
+        run_once_at: None,
+        params: serde_json::json!({}),
+        concurrency: 3,
+        on_busy: OnBusy::Queue,
+        timeout_seconds: 60,
+        max_retries: 0,
+        pool: None,
+        owned_by: None,
+    };
+    let job = build_create_job_model(&payload, "sig".into()).expect("build");
+    assert_eq!(job.concurrency, 3);
+    assert_eq!(job.on_busy, OnBusy::Queue);
+    let dto = backend_job_to_job(job);
+    assert_eq!(dto.on_busy, OnBusy::Queue);
+    assert!(!dto.always_queues);
+}
+
+#[test]
+fn backend_job_to_job_marks_child_and_shard_jobs_always_queue_happy_path() {
+    let mut child = CoreJob::new("part", "cleanup_script");
+    child.schedule_kind = chronon_core::ScheduleKind::Child {
+        parent_job_id: "parent".into(),
+    };
+    assert!(backend_job_to_job(child).always_queues);
+    let mut shard = CoreJob::new("backfill", "cleanup_script");
+    shard.sharding_json = Some(serde_json::json!({"ranges": 4}));
+    assert!(backend_job_to_job(shard).always_queues);
+}
+
+#[test]
+fn parse_runs_at_once_accepts_one_to_ten_happy_path() {
+    assert_eq!(parse_runs_at_once("1"), Ok(1));
+    assert_eq!(parse_runs_at_once(" 5 "), Ok(5));
+    assert_eq!(parse_runs_at_once("10"), Ok(10));
+}
+
+#[test]
+fn parse_runs_at_once_rejects_out_of_range_sad() {
+    for text in ["0", "11", "", "-1", "two", "2.5"] {
+        assert_eq!(
+            parse_runs_at_once(text),
+            Err("Runs at once is 1 to 10.".to_string()),
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn waiting_for_slot_only_for_queued_runs_at_the_limit_happy_path() {
+    assert!(waiting_for_slot(true, 3, 3));
+    assert!(waiting_for_slot(true, 4, 3));
+    assert!(!waiting_for_slot(true, 2, 3));
+    assert!(!waiting_for_slot(false, 3, 3));
+}
+
+fn run_of(job_id: &str, status: CoreRunStatus) -> CoreRun {
+    let mut run = CoreRun::new("cleanup_script", Utc::now());
+    run.job_id = Some(job_id.into());
+    run.status = status;
+    run
+}
+
+fn full_job(job_id: &str, concurrency: i32) -> CoreJob {
+    let mut job = CoreJob::new(job_id, "cleanup_script");
+    job.job_id = job_id.into();
+    job.concurrency = concurrency;
+    job
+}
+
+#[test]
+fn mark_waiting_for_slot_flags_queued_runs_of_full_jobs_happy_path() {
+    let jobs = vec![full_job("full", 1), full_job("roomy", 2)];
+    let runs = vec![
+        run_of("full", CoreRunStatus::Running),
+        run_of("full", CoreRunStatus::Queued),
+        run_of("roomy", CoreRunStatus::Running),
+        run_of("roomy", CoreRunStatus::Queued),
+    ];
+    let mut rows = fold_runs(&runs, &jobs, &std::collections::HashMap::new());
+    mark_waiting_for_slot(&mut rows, &runs, &jobs);
+    let waiting: Vec<(&str, bool)> = rows
+        .iter()
+        .filter(|r| r.result == RunStatus::Pending)
+        .map(|r| (r.job_id.as_str(), r.waiting_for_slot))
+        .collect();
+    assert!(waiting.contains(&("full", true)), "{waiting:?}");
+    assert!(waiting.contains(&("roomy", false)), "{waiting:?}");
+    assert!(rows
+        .iter()
+        .filter(|r| r.result == RunStatus::Running)
+        .all(|r| !r.waiting_for_slot));
+}
+
+#[test]
+fn mark_waiting_for_slot_ignores_claimed_runs_and_unknown_jobs_sad() {
+    let jobs = vec![full_job("full", 1)];
+    let runs = vec![
+        run_of("full", CoreRunStatus::Claimed),
+        run_of("gone", CoreRunStatus::Running),
+        run_of("gone", CoreRunStatus::Queued),
+    ];
+    let mut rows = fold_runs(&runs, &jobs, &std::collections::HashMap::new());
+    mark_waiting_for_slot(&mut rows, &runs, &jobs);
+    assert!(rows.iter().all(|r| !r.waiting_for_slot));
+    assert_eq!(active_runs(&runs, "full").count(), 1);
+}
+
+#[test]
+fn busy_error_round_trips_through_server_fn_text_happy_path() {
+    let since = Utc.with_ymd_and_hms(2026, 12, 1, 9, 30, 0).unwrap();
+    let text = format!(
+        "error running server function: {}",
+        busy_error_text(3, Some(since))
+    );
+    assert_eq!(parse_busy_error(&text), Some((3, Some(since.to_rfc3339()))));
+}
+
+#[test]
+fn parse_busy_error_rejects_other_text_sad() {
+    assert_eq!(parse_busy_error("Failed to run job: storage"), None);
+    assert_eq!(parse_busy_error("job_busy::x::"), None);
 }
 
 #[test]
@@ -712,6 +902,7 @@ fn build_create_job_model_stores_pool_happy_path() {
         run_once_at: None,
         params: serde_json::json!({}),
         concurrency: 1,
+        on_busy: crate::OnBusy::Skip,
         timeout_seconds: 60,
         max_retries: 0,
         pool: Some(" chronon-mve-a ".into()),
@@ -737,6 +928,8 @@ fn apply_update_payload_blank_pool_resets_to_default_sad() {
         enabled: true,
         pool: Some("   ".into()),
         expected_revision: None,
+        concurrency: None,
+        on_busy: None,
     };
     let updated = apply_update_payload_to_job(existing, &payload).expect("update");
     assert_eq!(updated.pool, None);
@@ -755,6 +948,8 @@ fn apply_update_payload_omitted_pool_keeps_stored_happy_path() {
         enabled: true,
         pool: None,
         expected_revision: None,
+        concurrency: None,
+        on_busy: None,
     };
     let updated = apply_update_payload_to_job(existing, &payload).expect("update");
     assert_eq!(updated.pool.as_deref(), Some("chronon-mve-a"));

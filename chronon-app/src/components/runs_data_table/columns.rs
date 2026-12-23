@@ -1,14 +1,29 @@
 use std::sync::Arc;
 
 use leptos::prelude::*;
-use orbital::primitives::{ColumnType, DataTableColumnDef, Timestamp};
+use orbital::primitives::{
+    Badge, BadgeAppearance, BadgeColor, ColumnType, DataTableColumnDef, Timestamp,
+};
 use orbital_data::DataRecord;
 
 use crate::components::RunStatusBadge;
 use crate::RunStatus;
 
+use super::mapper::WAITING_FOR_SLOT_KEY;
+
 pub fn runs_table_columns(show_job_column: bool) -> Vec<DataTableColumnDef> {
     let result_view = Arc::new(|record: DataRecord| {
+        // Still Queued in the store, but held back by the job's Runs at once.
+        if record.get(WAITING_FOR_SLOT_KEY).is_some() {
+            return view! {
+                <span data-testid="run-waiting-for-slot">
+                    <Badge appearance=BadgeAppearance::Tint color=BadgeColor::Subtle>
+                        "Waiting for a slot"
+                    </Badge>
+                </span>
+            }
+            .into_any();
+        }
         let label = record
             .get("result")
             .map(orbital_data::DataValue::display_string)

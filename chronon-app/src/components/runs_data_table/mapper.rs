@@ -69,8 +69,53 @@ pub fn run_to_record(row: RunSummary) -> DataRecord {
         ("duration".into(), DataValue::Text(duration_label(&row))),
         ("started_by".into(), DataValue::Text(started_by_text(&row))),
     ]);
+    if row.waiting_for_slot {
+        fields.insert(
+            WAITING_FOR_SLOT_KEY.into(),
+            DataValue::Text("waiting".into()),
+        );
+    }
     if !row.job_name.is_empty() {
         fields.insert("job_name".into(), DataValue::Text(row.job_name));
     }
     DataRecord::new(id, fields)
+}
+
+/// Record key set on a queued run whose job is at its Runs at once limit.
+pub const WAITING_FOR_SLOT_KEY: &str = "waiting_for_slot";
+
+#[cfg(test)]
+mod tests {
+    use super::{run_to_record, WAITING_FOR_SLOT_KEY};
+    use crate::server::{RunStatus, RunSummary, StartedBy};
+
+    fn queued(waiting_for_slot: bool) -> RunSummary {
+        RunSummary {
+            root_run_id: "r1".into(),
+            job_id: "j1".into(),
+            job_name: "thumbs".into(),
+            result: RunStatus::Pending,
+            attempts: 1,
+            started_at: "2026-12-01T09:30:00+00:00".into(),
+            duration_ms: None,
+            started_by: StartedBy::Schedule,
+            refused_action: None,
+            params: serde_json::json!({}),
+            waiting_for_slot,
+        }
+    }
+
+    #[test]
+    fn waiting_run_carries_the_waiting_key() {
+        assert!(run_to_record(queued(true))
+            .get(WAITING_FOR_SLOT_KEY)
+            .is_some());
+    }
+
+    #[test]
+    fn plain_queued_run_has_no_waiting_key() {
+        assert!(run_to_record(queued(false))
+            .get(WAITING_FOR_SLOT_KEY)
+            .is_none());
+    }
 }

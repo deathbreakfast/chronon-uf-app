@@ -59,6 +59,11 @@ pub enum ErrorClass {
     Input(String),
     /// Run now on a platform job.
     SystemJob,
+    /// Run now on a full job set to skip when busy.
+    Busy {
+        /// The job's Runs at once.
+        limit: u32,
+    },
     /// Anything else.
     Other,
 }
@@ -106,6 +111,9 @@ pub fn classify(raw: &str) -> ErrorClass {
     }
     if message.starts_with("Authentication is required") {
         return ErrorClass::SignedOut;
+    }
+    if let Some((limit, _)) = chronon_backend::parse_busy_error(message) {
+        return ErrorClass::Busy { limit };
     }
     if message.starts_with("Platform System jobs") {
         return ErrorClass::SystemJob;
@@ -213,6 +221,12 @@ fn friendly(class: &ErrorClass, job: Option<(&str, &str)>) -> FriendlyError {
             "This job only runs on its schedule",
             "It belongs to the platform, so Run now is off for it.",
         ),
+        ErrorClass::Busy { limit } => FriendlyError::new(
+            "Nothing started: the job is full",
+            format!(
+                "It runs {limit} at once and is set to skip when busy. Edit the job to queue instead."
+            ),
+        ),
         ErrorClass::Other => FriendlyError::new(
             "Chronon couldn't finish that",
             "Try again. If it keeps happening, tell whoever runs the site.",
@@ -289,6 +303,17 @@ mod tests {
             "revision": 1, "params": {}, "owner_team": owners,
         }))
         .expect("job")
+    }
+
+    #[test]
+    fn busy_refusal_is_its_own_class() {
+        let raw = format!(
+            "error running server function: {}",
+            chronon_backend::busy_error_text(2, None)
+        );
+        assert_eq!(classify(&raw), ErrorClass::Busy { limit: 2 });
+        let e = friendly_error(&err(&chronon_backend::busy_error_text(2, None)));
+        assert_eq!(e.title, "Nothing started: the job is full");
     }
 
     #[test]

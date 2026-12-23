@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub use chronon_core::OnBusy;
+
 /// Represents the current lifecycle state of a Chronon job in the UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -114,6 +116,13 @@ pub struct Job {
     /// Runs allowed at once.
     #[serde(default)]
     pub concurrency: u32,
+    /// What a new run does when every slot is busy.
+    #[serde(default)]
+    pub on_busy: OnBusy,
+    /// True for child and shard jobs: their runs always queue for a slot, whatever
+    /// [`Self::on_busy`] says.
+    #[serde(default)]
+    pub always_queues: bool,
     /// Per-run timeout in milliseconds, if set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_ms: Option<u64>,
@@ -266,6 +275,10 @@ pub struct RunSummary {
     pub refused_action: Option<String>,
     /// Parameters the run used.
     pub params: serde_json::Value,
+    /// True when the final attempt is `Queued`. Server functions narrow this to runs whose
+    /// job is at its Runs at once limit (see [`crate::waiting_for_slot`]).
+    #[serde(default)]
+    pub waiting_for_slot: bool,
 }
 
 /// One attempt of a run (first try or a retry), for the run detail Attempts card.
@@ -374,8 +387,11 @@ pub struct RunNowFacts {
     pub if_it_fails: String,
     /// Line about the schedule, such as `The schedule doesn't change. …`
     pub schedule_line: String,
-    /// True when the job runs one at a time and a run is already going.
+    /// True when every slot is taken and the job queues when busy, so this run waits.
     pub waits_for_running: bool,
+    /// The job's Runs at once.
+    #[serde(default)]
+    pub concurrency: u32,
     /// False for platform jobs that run on schedule only.
     pub can_run_now: bool,
 }
@@ -534,6 +550,12 @@ pub struct UpdateJobRequest {
     /// Revision the editor opened; a newer stored revision makes the save a conflict.
     #[serde(default)]
     pub expected_revision: Option<u32>,
+    /// New Runs at once (clamped to 1..=10), or `None` to leave it unchanged.
+    #[serde(default)]
+    pub concurrency: Option<u32>,
+    /// New When all slots are busy choice, or `None` to leave it unchanged.
+    #[serde(default)]
+    pub on_busy: Option<OnBusy>,
 }
 
 /// Result of saving a job configuration change.
@@ -591,6 +613,9 @@ pub struct CreateJobRequest {
     pub params: serde_json::Value,
     /// Maximum number of concurrent runs allowed for this job.
     pub concurrency: u32,
+    /// What a new run does when every slot is busy.
+    #[serde(default)]
+    pub on_busy: OnBusy,
     /// Per-run timeout, in seconds.
     pub timeout_seconds: u32,
     /// Maximum number of automatic retries on failure.

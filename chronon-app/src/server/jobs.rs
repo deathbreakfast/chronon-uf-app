@@ -343,6 +343,8 @@ pub async fn set_job_paused(
             enabled: !paused,
             pool: None,
             expected_revision: None,
+            concurrency: None,
+            on_busy: None,
         })
     })
     .await

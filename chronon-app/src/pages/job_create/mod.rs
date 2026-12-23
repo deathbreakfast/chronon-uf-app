@@ -13,8 +13,9 @@ use orbital::primitives::{
     MessageBarBody, MessageBarIntent, MessageBarTitle,
 };
 
+use crate::components::{ConcurrencyFields, ConcurrencyValues};
 use crate::server::{
-    create_job, get_scripts, CreateJobRequest, CreateJobScheduleType, ScheduleField,
+    create_job, get_scripts, CreateJobRequest, CreateJobScheduleType, OnBusy, ScheduleField,
     SchedulePreview, Script, DEFAULT_POOL,
 };
 use components::{
@@ -82,7 +83,7 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
 
     // Advanced options (use String for input binding)
     let show_advanced = RwSignal::new(false);
-    let concurrency = RwSignal::new(String::from("1"));
+    let concurrency = ConcurrencyValues::new(1, OnBusy::Skip);
     let timeout_seconds = RwSignal::new(String::from("300"));
     let owned_by = RwSignal::new(String::new());
     let max_retries = RwSignal::new(String::from("3"));
@@ -190,6 +191,10 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
             None => serde_json::json!({}),
         };
         errors.set(found.clone());
+        let Ok(runs_at_once) = concurrency.parsed() else {
+            // The error already sits on the field, and Create is off until it's fixed.
+            return;
+        };
         if !found.is_empty() {
             return;
         }
@@ -210,7 +215,8 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                 .filter(|tz| !tz.trim().is_empty()),
             run_once_at,
             params,
-            concurrency: concurrency.get().parse::<u32>().unwrap_or(1),
+            concurrency: runs_at_once,
+            on_busy: concurrency.on_busy_value(),
             timeout_seconds: timeout_seconds.get().parse::<u32>().unwrap_or(300),
             max_retries: max_retries.get().parse::<u32>().unwrap_or(3),
             pool: Some(pool.get()),
@@ -301,6 +307,10 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                     />
                     </div>
 
+                    <div id="chronon-job-create-concurrency">
+                    <ConcurrencyFields values=concurrency always_queues=false />
+                    </div>
+
                     <div id="chronon-job-create-owned-by">
                     <OwnedBySection owned_by=owned_by />
                     </div>
@@ -308,7 +318,6 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                     <div id="chronon-job-create-advanced">
                     <AdvancedOptionsSection
                         show_advanced=show_advanced
-                        concurrency=concurrency
                         timeout_seconds=timeout_seconds
                         max_retries=max_retries
                         pool=pool
@@ -319,6 +328,7 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                         on_cancel=on_cancel
                         on_create=on_create
                         create_loading=create_loading
+                        blocked=Signal::derive(move || concurrency.parsed().is_err())
                     />
                     {move || create_error.get().map(|e| view! { <crate::errors::ErrorBar error=e /> })}
                 </Flex>

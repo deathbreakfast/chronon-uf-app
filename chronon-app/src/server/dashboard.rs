@@ -162,6 +162,7 @@ pub async fn get_recent_runs(
     let (jobs, db_runs) = viewable_jobs_and_runs(backend).await?;
     let names = super::runs::people_names(&ctx, &db_runs).await?;
     let mut rows = chronon_backend::fold_runs(&db_runs, &jobs, &names);
+    chronon_backend::mark_waiting_for_slot(&mut rows, &db_runs, &jobs);
     rows.truncate(limit as usize);
     Ok(rows)
 }

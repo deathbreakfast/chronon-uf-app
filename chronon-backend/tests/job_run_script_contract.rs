@@ -39,6 +39,8 @@ fn sample_job(name: &str, script: &str, status: JobStatus) -> Job {
         retry_base_delay_ms: 0,
         yours: false,
         owner_team: String::new(),
+        on_busy: chronon_backend::OnBusy::Skip,
+        always_queues: false,
     }
 }
 
@@ -186,6 +188,7 @@ fn create_job_manual_schedule_happy_path() {
         run_once_at: None,
         params: serde_json::json!({}),
         concurrency: 2,
+        on_busy: chronon_backend::OnBusy::Skip,
         timeout_seconds: 30,
         max_retries: 1,
         pool: None,
@@ -210,6 +213,7 @@ fn create_job_run_once_schedule_happy_path() {
         run_once_at: Some("2026-01-25T03:00:00Z".into()),
         params: serde_json::json!({}),
         concurrency: 1,
+        on_busy: chronon_backend::OnBusy::Skip,
         timeout_seconds: 60,
         max_retries: 0,
         pool: None,
@@ -231,6 +235,7 @@ fn create_job_empty_run_once_sad() {
         run_once_at: Some(String::new()),
         params: serde_json::json!({}),
         concurrency: 1,
+        on_busy: chronon_backend::OnBusy::Skip,
         timeout_seconds: 60,
         max_retries: 0,
         pool: None,
