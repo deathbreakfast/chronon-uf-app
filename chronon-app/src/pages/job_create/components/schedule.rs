@@ -7,7 +7,8 @@ use orbital::primitives::{
 };
 
 use crate::components::{
-    relative_to_now, ChrononHelpSectionHeader, FieldErrorSlot, NextRunsTable, ScheduleFields,
+    relative_to_now, ChildFields, ChildFieldsState, ChrononHelpSectionHeader, FieldErrorSlot,
+    NextRunsTable, ScheduleFields,
 };
 use crate::pages::job_create::form_state::{error_for, run_once_instant, FieldErrors};
 use crate::pages::job_create::ScheduleType;
@@ -26,7 +27,8 @@ pub struct RunOnceFields {
     pub timezone: RwSignal<String>,
 }
 
-/// Schedule choice (On a schedule / Once / Only from Run now) and its fields.
+/// Schedule choice (On a schedule / Once / Only from Run now / When a parent job spawns it)
+/// and its fields.
 #[allow(clippy::too_many_lines)]
 #[component]
 pub fn ScheduleSection(
@@ -42,12 +44,15 @@ pub fn ScheduleSection(
     run_once: RunOnceFields,
     /// Field errors from the last Create attempt.
     errors: Signal<FieldErrors>,
+    /// Parent job and set rules for When a parent job spawns it.
+    child: ChildFieldsState,
 ) -> impl IntoView {
     let schedule_option = RwSignal::new(Some(
         match schedule_type.get_untracked() {
             ScheduleType::Cron => "cron",
             ScheduleType::RunOnce => "run_once",
             ScheduleType::Manual => "manual",
+            ScheduleType::Child => "child",
         }
         .to_string(),
     ));
@@ -57,6 +62,7 @@ pub fn ScheduleSection(
         let st = match val.as_str() {
             "run_once" => ScheduleType::RunOnce,
             "manual" => ScheduleType::Manual,
+            "child" => ScheduleType::Child,
             _ => ScheduleType::Cron,
         };
         schedule_type.set(st);
@@ -113,6 +119,7 @@ pub fn ScheduleSection(
                         <Radio value="cron" label="On a schedule" />
                         <Radio value="run_once" label="Once" />
                         <Radio value="manual" label="Only from Run now" />
+                        <Radio value="child" label="When a parent job spawns it" />
                     </RadioGroup>
                 </div>
 
@@ -166,6 +173,12 @@ pub fn ScheduleSection(
                     }.into_any(),
                     ScheduleType::Manual => view! {
                         <FormHint>"This job runs only when someone uses Run now."</FormHint>
+                    }.into_any(),
+                    ScheduleType::Child => view! {
+                        <ChildFields
+                            state=child
+                            parent_error=Signal::derive(move || error_for(&errors.get(), "parent"))
+                        />
                     }.into_any(),
                 }}
             </Flex>

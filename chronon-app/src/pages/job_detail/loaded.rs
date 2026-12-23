@@ -170,6 +170,13 @@ pub(super) fn JobDetailLoaded(
             initial.concurrency.max(1),
             initial.on_busy,
         ),
+        child: initial
+            .parent_job_id
+            .is_some()
+            .then(|| crate::components::ChildFieldsState::new(Some(initial.id.clone()))),
+        bindings: RwSignal::new(crate::components::Bindings::new()),
+        drawer_open: RwSignal::new(false),
+        active_param: RwSignal::new(None),
         sharding: {
             let values = crate::pages::job_create::components::ShardingValues::new();
             values.reset(initial.sharding.as_ref());
@@ -187,11 +194,35 @@ pub(super) fn JobDetailLoaded(
     });
     let save_loading = RwSignal::new(false);
     let save_error = RwSignal::new(None::<crate::errors::FriendlyError>);
-    let on_edit = make_edit_callback(ctx, form, save_error, move || {
-        param_signals_for_edit(
-            &script_params.get_untracked(),
-            &job_sig.get_untracked().params,
-        )
+    let on_edit = make_edit_callback(
+        ctx,
+        form,
+        save_error,
+        move || {
+            param_signals_for_edit(
+                &script_params.get_untracked(),
+                &job_sig.get_untracked().params,
+            )
+        },
+        move || {
+            crate::components::seed_bindings(
+                &script_params.get_untracked(),
+                Some(&job_sig.get_untracked().params),
+            )
+        },
+    );
+    // `?edit=1` (the Edit link on a parent run's Children card) opens the edit form once the
+    // script's parameters are known and the reader may edit.
+    let open_edit = query.with_untracked(|q| q.get("edit").as_deref() == Some("1"));
+    Effect::new(move |done: Option<bool>| {
+        if done == Some(true) || !open_edit {
+            return true;
+        }
+        let ready = scripts_res.get().is_some() && access.with(|a| a.can_edit);
+        if ready {
+            on_edit.run(());
+        }
+        ready
     });
     let on_save = make_save_callback(ctx, form, script_params, save_loading, save_error);
     let on_cancel = make_cancel_callback(ctx, save_error);

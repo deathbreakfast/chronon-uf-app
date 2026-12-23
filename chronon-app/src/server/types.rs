@@ -11,3 +11,8 @@ pub use chronon_backend::{
     UpdateJobRequest, DEFAULT_POOL, JOBS_PAGE_SIZE, JOB_RUNS_PAGE_SIZE, RUNS_PAGE_SIZE,
     SCRIPTS_PAGE_SIZE,
 };
+pub use chronon_backend::{
+    ChildActor, ChildFilter, ChildOf, ChildPolicy, ChildRunRow, ChildSetSummary, OnChildFailure,
+    OnParentRetry, ParamRow, ParentJobOption, ParentRunSample, ParentWaits, RunValueGroup,
+    TemplateFieldError, ThenLine,
+};

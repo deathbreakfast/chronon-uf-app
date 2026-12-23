@@ -26,6 +26,12 @@ pub fn backend_job_to_job(j: CoreJob) -> Job {
     let always_queues =
         matches!(j.schedule_kind, ScheduleKind::Child { .. }) || j.sharding_json.is_some();
     let on_busy = j.on_busy;
+    let (parent_job_id, child_policy) = match &j.schedule_kind {
+        ScheduleKind::Child { parent_job_id } => {
+            (Some(parent_job_id.clone()), Some(j.child_policy()))
+        }
+        _ => (None, None),
+    };
     let sharding = j.sharding().ok().flatten();
     Job {
         id: j.job_id,
@@ -58,6 +64,8 @@ pub fn backend_job_to_job(j: CoreJob) -> Job {
         retry_base_delay_ms,
         yours: false,
         owner_team: String::new(),
+        parent_job_id,
+        child_policy,
         sharding,
     }
 }
@@ -161,8 +169,19 @@ pub fn parse_script_params(signature_json: &str) -> Vec<ScriptParam> {
         .map(|obj| {
             obj.iter()
                 .map(|(name, value)| {
-                    let param_type = match value {
-                        serde_json::Value::String(s) => s.clone(),
+                    // `"u32"`, or `{"type": "u32", "bind": "child.index"}` for a `#[bind]`
+                    // parameter.
+                    let (type_value, bind) = match value {
+                        serde_json::Value::Object(o) => (
+                            o.get("type").cloned().unwrap_or_default(),
+                            o.get("bind")
+                                .and_then(serde_json::Value::as_str)
+                                .map(str::to_string),
+                        ),
+                        other => (other.clone(), None),
+                    };
+                    let param_type = match type_value {
+                        serde_json::Value::String(s) => s,
                         serde_json::Value::Number(n) => n.to_string(),
                         other => other.to_string().trim_matches('"').to_string(),
                     };
@@ -171,6 +190,7 @@ pub fn parse_script_params(signature_json: &str) -> Vec<ScriptParam> {
                         param_type,
                         default: None,
                         required: true,
+                        bind,
                     }
                 })
                 .collect()

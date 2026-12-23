@@ -138,6 +138,8 @@
 //!     max_retries: 0,
 //!     pool: None,
 //!     owned_by: None,
+//!     parent_job_id: None,
+//!     child_policy: None,
 //!     sharding: None,
 //! };
 //! assert!(matches!(
@@ -256,6 +258,8 @@
 //!     retry_base_delay_ms: 0,
 //!     yours: false,
 //!     owner_team: String::new(),
+//!     parent_job_id: None,
+//!     child_policy: None,
 //!     sharding: None,
 //!     on_busy: chronon_backend::OnBusy::Skip,
 //!     always_queues: false,
@@ -282,6 +286,8 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod access;
+mod bindings;
+mod children;
 mod dashboard;
 mod lookup;
 mod map;
@@ -297,6 +303,17 @@ mod validate;
 pub use access::{
     core_job_resource_id, job_resource_id, parse_refused, refused_note, refused_text,
     run_error_message, run_refusal, RunRefusal, CHRONON_JOB_KIND, REFUSED_PREFIX,
+};
+pub use bindings::{
+    binding_of, check_job_params, flatten_run_values, likely_run_value, pickable_run_values,
+    preview_child_label, preview_child_values, preview_value, run_value_groups, run_value_template,
+    value_text, ParentJobOption, ParentRunSample, RunValueGroup, TemplateFieldError,
+    PREVIEW_CHILD_INDEX, PREVIEW_DEFAULT_COUNT, TEMPLATE_ERROR_PREFIX,
+};
+pub use children::{
+    child_actor_words, child_place, child_runs_as, filter_child_rows, fold_set_runs, output_rows,
+    param_rows, run_value_rows, summarize_child_set, ChildFilter, ChildOf, ChildRunRow,
+    ChildSetSummary, ParamRow, ThenLine,
 };
 pub use chronon_core::{Cursor, CursorOrder, OnShardFailure};
 pub use dashboard::{
@@ -336,11 +353,11 @@ pub use runs::{
 };
 pub use schedule::{
     actor_label, actor_label_named, actor_user_id, apply_create_schedule,
-    apply_update_payload_to_job, build_create_job_model, describe, describe_run_once,
-    is_system_actor, next_runs, parse_run_once_datetime, parse_runs_at_once,
+    apply_update_payload_to_job, build_create_job_model, child_schedule_text, describe,
+    describe_run_once, is_system_actor, next_runs, parse_run_once_datetime, parse_runs_at_once,
     pause_info_from_revisions, preview_schedule_at, recompute_next_run_for_cron, revision_conflict,
     schedule_text_for_job, validate_cron, ChrononScheduleError, FieldError, PauseInfo,
-    ScheduleField, SchedulePreview, MANUAL_SCHEDULE_TEXT, MAX_RUNS_AT_ONCE,
+    ScheduleField, SchedulePreview, CHILD_SCHEDULE_TEXT, MANUAL_SCHEDULE_TEXT, MAX_RUNS_AT_ONCE,
 };
 pub use shards::{
     cursor_error_text, cursor_field_option, cursor_line, cursor_value_text, estimate_shards,
@@ -351,9 +368,10 @@ pub use shards::{
     CURSOR_ERROR_PREFIX, MAX_ROWS_PER_SHARD,
 };
 pub use types::{
-    Attention, AttentionItem, AttentionKind, ComingUpRun, CreateJobRequest, CreateJobScheduleType,
-    DashboardChartPoint, DashboardChartSeries, DashboardStats, DayResult, Job, JobRevision,
-    JobStatus, JobWeek, JobWeekDay, JobsShow, LastRunFailure, OnBusy, RecentRun, Run, RunAttempt,
+    Attention, AttentionItem, AttentionKind, ChildActor, ChildPolicy, ComingUpRun,
+    CreateJobRequest, CreateJobScheduleType, DashboardChartPoint, DashboardChartSeries,
+    DashboardStats, DayResult, Job, JobRevision, JobStatus, JobWeek, JobWeekDay, JobsShow,
+    LastRunFailure, OnBusy, OnChildFailure, OnParentRetry, ParentWaits, RecentRun, Run, RunAttempt,
     RunDetail, RunNowFacts, RunStatus, RunSummary, Script, ScriptParam, Sharding, StartedBy,
     UpdateJobOutcome, UpdateJobRequest, JOBS_PAGE_SIZE, JOB_RUNS_PAGE_SIZE, RUNS_PAGE_SIZE,
     SCRIPTS_PAGE_SIZE,

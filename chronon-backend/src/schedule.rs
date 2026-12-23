@@ -26,6 +26,10 @@ pub enum ChrononScheduleError {
     InvalidRunOnce,
     /// Job or script name failed [`ChrononIdError`] validation.
     Id(ChrononIdError),
+    /// A job a parent spawns was saved without its parent job.
+    MissingParent,
+    /// A job can't be its own parent.
+    OwnParent,
     /// Shard settings the form should have refused (no cursor field, rows out of range).
     Sharding(String),
 }
@@ -45,6 +49,8 @@ impl std::fmt::Display for ChrononScheduleError {
                 "Invalid run-once datetime. Use ISO 8601 (e.g. 2026-01-25T03:00:00Z)"
             ),
             Self::Id(err) => write!(f, "{err}"),
+            Self::MissingParent => write!(f, "Choose the parent job that spawns this one"),
+            Self::OwnParent => write!(f, "A job can't be its own parent"),
             Self::Sharding(detail) => write!(f, "{detail}"),
         }
     }
@@ -146,6 +152,25 @@ pub fn apply_create_schedule(
         }
         CreateJobScheduleType::Manual => {
             job.schedule_kind = ScheduleKind::Manual;
+            job.cron_expr = None;
+            job.timezone = None;
+            job.run_once_at = None;
+            job.next_run_at = None;
+        }
+        CreateJobScheduleType::Child => {
+            let parent = payload
+                .parent_job_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .ok_or(ChrononScheduleError::MissingParent)?;
+            if parent == job.job_id {
+                return Err(ChrononScheduleError::OwnParent);
+            }
+            job.schedule_kind = ScheduleKind::Child {
+                parent_job_id: parent.to_string(),
+            };
+            job.set_child_policy(&payload.child_policy.clone().unwrap_or_default());
             job.cron_expr = None;
             job.timezone = None;
             job.run_once_at = None;
@@ -294,6 +319,23 @@ pub fn apply_update_payload_to_job(
     }
     if let Some(on_busy) = payload.on_busy {
         updated_job.on_busy = on_busy;
+    }
+    // Only a job a parent spawns takes child settings; the schedule itself changes elsewhere.
+    if let ScheduleKind::Child { parent_job_id } = &mut updated_job.schedule_kind {
+        if let Some(parent) = payload
+            .parent_job_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+        {
+            if parent == updated_job.job_id {
+                return Err(ChrononScheduleError::OwnParent);
+            }
+            *parent_job_id = parent.to_string();
+        }
+        if let Some(policy) = &payload.child_policy {
+            updated_job.set_child_policy(policy);
+        }
     }
     if let Some(sharding) = &payload.sharding {
         if updated_job.sharding_json.is_some() {
@@ -929,8 +971,18 @@ pub fn schedule_text_for_job(job: &CoreJob) -> String {
         ScheduleKind::RunOnce => job
             .run_once_at
             .map_or_else(|| MANUAL_SCHEDULE_TEXT.to_string(), describe_run_once),
-        ScheduleKind::Manual | ScheduleKind::Child { .. } => MANUAL_SCHEDULE_TEXT.to_string(),
+        ScheduleKind::Manual => MANUAL_SCHEDULE_TEXT.to_string(),
+        ScheduleKind::Child { .. } => CHILD_SCHEDULE_TEXT.to_string(),
     }
+}
+
+/// Schedule sentence for a job a parent spawns, when the parent isn't named.
+pub const CHILD_SCHEDULE_TEXT: &str = "When its parent job spawns it";
+
+/// `When reindex-search spawns it`.
+#[must_use]
+pub fn child_schedule_text(parent_job_name: &str) -> String {
+    format!("When {parent_job_name} spawns it")
 }
 
 /// Short display label for a stored Valence actor JSON value.

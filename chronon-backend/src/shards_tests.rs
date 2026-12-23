@@ -339,6 +339,8 @@ fn create_stores_sharding_and_queues() {
         max_retries: 3,
         pool: None,
         owned_by: None,
+        parent_job_id: None,
+        child_policy: None,
         sharding: Some(sharding()),
     };
     let job = crate::build_create_job_model(&payload, "sig".into()).expect("build");
@@ -365,6 +367,8 @@ fn create_refuses_blank_cursor_field_sad() {
         max_retries: 3,
         pool: None,
         owned_by: None,
+        parent_job_id: None,
+        child_policy: None,
         sharding: Some(bad),
     };
     let err = crate::build_create_job_model(&payload, "sig".into()).expect_err("blank");

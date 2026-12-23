@@ -30,6 +30,8 @@ fn sample_job(name: &str, script: &str, status: JobStatus) -> Job {
         retry_base_delay_ms: 0,
         yours: false,
         owner_team: String::new(),
+        parent_job_id: None,
+        child_policy: None,
         sharding: None,
         on_busy: crate::OnBusy::Skip,
         always_queues: false,
@@ -306,6 +308,8 @@ fn build_create_job_model_manual_defaults_happy_path() {
         max_retries: 55,
         pool: None,
         owned_by: None,
+        parent_job_id: None,
+        child_policy: None,
         sharding: None,
     };
     let job = build_create_job_model(&payload, "sig-hash".into()).expect("build");
@@ -331,6 +335,8 @@ fn build_create_job_model_rejects_empty_job_name_sad() {
         max_retries: 0,
         pool: None,
         owned_by: None,
+        parent_job_id: None,
+        child_policy: None,
         sharding: None,
     };
     let err = build_create_job_model(&payload, "sig".into()).expect_err("blank name");
@@ -354,6 +360,8 @@ fn build_create_job_model_rejects_empty_cron_sad() {
         max_retries: 0,
         pool: None,
         owned_by: None,
+        parent_job_id: None,
+        child_policy: None,
         sharding: None,
     };
     let err = build_create_job_model(&payload, "sig".into()).expect_err("empty cron");
@@ -614,6 +622,8 @@ fn apply_update_payload_to_job_normalizes_null_params_happy_path() {
         expected_revision: None,
         concurrency: None,
         on_busy: None,
+        parent_job_id: None,
+        child_policy: None,
         sharding: None,
     };
     let updated = apply_update_payload_to_job(existing, &payload).expect("update");
@@ -636,6 +646,8 @@ fn apply_update_payload_to_job_counts_revision_up_happy_path() {
         expected_revision: Some(3),
         concurrency: None,
         on_busy: None,
+        parent_job_id: None,
+        child_policy: None,
         sharding: None,
     };
     let updated = apply_update_payload_to_job(existing, &payload).expect("update");
@@ -653,6 +665,8 @@ fn update_payload(concurrency: Option<u32>, on_busy: Option<OnBusy>) -> UpdateJo
         expected_revision: None,
         concurrency,
         on_busy,
+        parent_job_id: None,
+        child_policy: None,
         sharding: None,
     }
 }
@@ -709,6 +723,8 @@ fn build_create_job_model_stores_on_busy_happy_path() {
         max_retries: 0,
         pool: None,
         owned_by: None,
+        parent_job_id: None,
+        child_policy: None,
         sharding: None,
     };
     let job = build_create_job_model(&payload, "sig".into()).expect("build");
@@ -915,6 +931,8 @@ fn build_create_job_model_stores_pool_happy_path() {
         max_retries: 0,
         pool: Some(" chronon-mve-a ".into()),
         owned_by: None,
+        parent_job_id: None,
+        child_policy: None,
         sharding: None,
     };
     let job = build_create_job_model(&payload, "sig".into()).expect("build");
@@ -939,6 +957,8 @@ fn apply_update_payload_blank_pool_resets_to_default_sad() {
         expected_revision: None,
         concurrency: None,
         on_busy: None,
+        parent_job_id: None,
+        child_policy: None,
         sharding: None,
     };
     let updated = apply_update_payload_to_job(existing, &payload).expect("update");
@@ -960,6 +980,8 @@ fn apply_update_payload_omitted_pool_keeps_stored_happy_path() {
         expected_revision: None,
         concurrency: None,
         on_busy: None,
+        parent_job_id: None,
+        child_policy: None,
         sharding: None,
     };
     let updated = apply_update_payload_to_job(existing, &payload).expect("update");

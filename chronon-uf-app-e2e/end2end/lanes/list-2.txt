@@ -5,3 +5,7 @@ jobs.spec.ts › pw-chronon-jobs-pool › pw-chronon-jobs-happy-edit-pool
 jobs.spec.ts › pw-chronon-jobs-pool › pw-chronon-jobs-happy-create-pool-picker
 scripts.spec.ts › pw-chronon-scripts › pw-chronon-scripts-happy-list
 scripts.spec.ts › pw-chronon-scripts › pw-chronon-scripts-sad-empty-search-not-crash
+child_jobs.spec.ts › pw-chronon-child-jobs › pw-chronon-child-jobs-happy-bind-from-drawer
+child_jobs.spec.ts › pw-chronon-child-jobs › pw-chronon-child-jobs-sad-unknown-run-value
+child_jobs.spec.ts › pw-chronon-child-jobs › pw-chronon-child-jobs-happy-parent-run-children
+child_jobs.spec.ts › pw-chronon-child-jobs › pw-chronon-child-jobs-happy-run-failed-child-again

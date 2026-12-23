@@ -46,7 +46,7 @@ async fn require_job_id_action(
 
 /// Require View on the job a run belongs to. A run with no job is refused.
 #[cfg(feature = "ssr")]
-async fn require_run_view(
+pub(super) async fn require_run_view(
     backend: &dyn ChrononCoordinatorBackend,
     run: &chronon_coordinator::models::Run,
 ) -> Result<Option<chronon_coordinator::models::Job>, ServerFnError> {
@@ -97,6 +97,10 @@ async fn summaries_page(
     request: PageRequest,
 ) -> Result<Page<RunSummary>, ServerFnError> {
     let mut runs = scan_runs(backend, job_id).await?;
+    if job_id.is_none() {
+        // Children show on their parent run's Children card, not one row each here.
+        runs.retain(|r| r.child_set_id.is_none());
+    }
     let jobs = backend.list_jobs().await;
     keep_viewable_runs(&mut runs, &viewable_job_ids(&jobs).await);
     let names = people_names(ctx, &runs).await?;
@@ -341,7 +345,7 @@ pub async fn get_run_detail(
     };
     let now = chrono::Utc::now();
     let shard = shard_facts(backend, &run, job.as_ref(), now).await;
-    let detail = RunDetail {
+    let mut detail = RunDetail {
         title: shard.as_ref().map_or_else(
             || chronon_backend::run_title(run.started_at.unwrap_or(run.scheduled_for), now),
             |s| s.title.clone(),
@@ -363,7 +367,17 @@ pub async fn get_run_detail(
             job.as_ref()
                 .map_or_else(|| run.script_name.clone(), |j| j.job_name.clone()),
         ),
+        child_of: None,
+        runs_as: String::new(),
+        param_rows: Vec::new(),
+        run_values: Vec::new(),
+        outputs: Vec::new(),
+        is_parent: false,
     };
+    // A shard run sits in a set too, but its page is the shard's, not a child's.
+    if detail.shard.is_none() {
+        super::children::fill_child_detail(backend, &run, job.as_ref(), &mut detail).await?;
+    }
     Ok(Some(detail))
 }
 

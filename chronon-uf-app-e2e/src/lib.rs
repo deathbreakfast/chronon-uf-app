@@ -2,6 +2,8 @@
 #![allow(missing_docs)]
 // Lab bootstrap panics on setup failure — same posture as boson-uf-app-e2e.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
+// The seed route's fixtures object outgrows serde_json::json!'s default macro depth.
+#![recursion_limit = "256"]
 
 #[cfg(feature = "ssr")]
 mod access_backend;

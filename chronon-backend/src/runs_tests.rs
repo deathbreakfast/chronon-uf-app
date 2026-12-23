@@ -252,6 +252,8 @@ fn fill_last_run_sets_time_and_status() {
         retry_base_delay_ms: 0,
         yours: false,
         owner_team: String::new(),
+        parent_job_id: None,
+        child_policy: None,
         sharding: None,
         on_busy: crate::OnBusy::Skip,
         always_queues: false,

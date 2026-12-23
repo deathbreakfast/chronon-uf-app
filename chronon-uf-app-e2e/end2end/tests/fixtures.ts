@@ -56,6 +56,18 @@ export type SeedFixtures = {
   /** Runs one at a time, set to queue, with a run going and one waiting for a slot. */
   queue_full_job_id: string;
   queue_full_job_name: string;
+  /** Parent job whose runs spawn `e2e-reindex-part` children. */
+  reindex_job_id: string;
+  reindex_job_name: string;
+  /** Child job: `part` bound to `{child.index}`. */
+  reindex_part_job_id: string;
+  reindex_part_job_name: string;
+  /** Parent run with 50 children: 23 done, 5 running, 22 waiting. */
+  reindex_run_id: string;
+  /** Parent run whose child 2 of 3 failed after four attempts. */
+  reindex_failed_run_id: string;
+  /** Last attempt of that failed child. */
+  reindex_failed_child_run_id: string;
   /** Media's backfill-photo-hashes: four shards done, two running. */
   shard_job_id: string;
   shard_run_id: string;

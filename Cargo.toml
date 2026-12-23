@@ -189,17 +189,18 @@ uf-product = { git = "https://github.com/deathbreakfast/unified-field-product", 
 uf-product-macros = { git = "https://github.com/deathbreakfast/unified-field-product", branch = "main" }
 uf-search-core = { git = "https://github.com/deathbreakfast/unified-field-product", branch = "main" }
 
-# Script descriptions and sharded jobs are on the deathbreakfast chronon fork ahead of
-# unified-field-dev (ShardSetSummary and cursor fields in chronon-core). Drop these once
-# feat/usability-pass-one lands on unified-field-dev.
+# Script descriptions, run values, child jobs and sharded jobs are on the deathbreakfast
+# chronon fork's feat/usability-pass-one ahead of unified-field-dev (ShardSetSummary and cursor
+# fields in chronon-core). Drop these once feat/usability-pass-one lands on unified-field-dev.
 [patch."https://github.com/unified-field-dev/chronon"]
 chronon-core = { git = "https://github.com/deathbreakfast/chronon", branch = "feat/usability-pass-one" }
 chronon-executor = { git = "https://github.com/deathbreakfast/chronon", branch = "feat/usability-pass-one" }
 chronon-scheduler = { git = "https://github.com/deathbreakfast/chronon", branch = "feat/usability-pass-one" }
 chronon-telemetry = { git = "https://github.com/deathbreakfast/chronon", branch = "feat/usability-pass-one" }
 
-# Runs at once and sharded jobs are on the deathbreakfast chronon-coordinator fork ahead of
-# unified-field-dev (the shard-set and cursor-field trait methods). Drop this once
-# feat/usability-pass-one lands on unified-field-dev.
+# Runs at once, child-set listings and sharded jobs are on the deathbreakfast
+# chronon-coordinator fork ahead of unified-field-dev (the child-set, shard-set and
+# cursor-field trait methods). Drop this once feat/usability-pass-one lands on
+# unified-field-dev.
 [patch."https://github.com/unified-field-dev/chronon-coordinator"]
 chronon-coordinator = { git = "https://github.com/deathbreakfast/chronon-coordinator", branch = "feat/usability-pass-one" }

@@ -159,7 +159,9 @@ pub async fn get_recent_runs(
     let backend = super::ssr_utils::chronon_backend()?;
     let backend = backend.as_ref();
 
-    let (jobs, db_runs) = viewable_jobs_and_runs(backend).await?;
+    let (jobs, mut db_runs) = viewable_jobs_and_runs(backend).await?;
+    // Children show on their parent run's Children card, not one row each here.
+    db_runs.retain(|r| r.child_set_id.is_none());
     let names = super::runs::people_names(&ctx, &db_runs).await?;
     let mut rows = chronon_backend::fold_runs(&db_runs, &jobs, &names);
     chronon_backend::mark_waiting_for_slot(&mut rows, &db_runs, &jobs);

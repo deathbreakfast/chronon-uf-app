@@ -84,6 +84,8 @@ pub fn ScheduleDialog(
             expected_revision: Some(opened_revision.get_untracked()),
             concurrency: None,
             on_busy: None,
+            parent_job_id: None,
+            child_policy: None,
             sharding: None,
         };
         saving.set(true);

@@ -31,6 +31,7 @@
 
 #[cfg(feature = "ssr")]
 mod access;
+mod children;
 mod dashboard;
 mod helpers;
 mod jobs;
@@ -46,6 +47,7 @@ mod types;
 
 #[cfg(feature = "ssr")]
 pub use access::ChrononAdminGroup;
+pub use children::{list_child_sets, list_set_runs, parent_job_options};
 pub use dashboard::{
     get_attention, get_coming_up, get_dashboard_stats, get_recent_runs, get_run_stats_series,
 };
