@@ -53,24 +53,9 @@ pub fn RunInfoGrid(
         .duration_ms
         .map_or_else(|| "\u{2014}".to_string(), chronon_backend::duration_words);
     let params = parameter_lines(&detail.params, &detail.stored_params);
-    // A child run's parameters get their own card; its facts name the parent run instead.
-    let child_rows = detail.child_of.clone().map(|child| {
-        let href = chronon_backend::chronon_run_path(&child.parent_run_id);
-        let text = format!(
-            "{}, {}",
-            child.parent_job_name,
-            lowercase_first(&child.parent_run_title)
-        );
-        view! {
-            <GridItem><Caption2 class=class_names.label>"Parent run"</Caption2></GridItem>
-            <GridItem>
-                <div data-testid="run-parent-link"><Link href=href>{text}</Link></div>
-            </GridItem>
-            <GridItem><Caption2 class=class_names.label>"Runs as"</Caption2></GridItem>
-            <GridItem><Body1 attr:data-testid="run-runs-as">{detail.runs_as.clone()}</Body1></GridItem>
-        }
-    });
     let is_child = detail.child_of.is_some();
+    let child_of = detail.child_of.clone();
+    let runs_as = detail.runs_as.clone();
 
     view! {
         <style>{style_sheet}</style>
@@ -83,7 +68,24 @@ pub fn RunInfoGrid(
                         <div data-testid="run-job-link"><Link href=job_href>{run.job_name}</Link></div>
                     </GridItem>
 
-                    {child_rows}
+                    // A child run's parameters get their own card; its facts name the parent
+                    // run instead. Built here so the rows sit inside the Grid's context.
+                    {child_of.map(|child| {
+                        let href = chronon_backend::chronon_run_path(&child.parent_run_id);
+                        let text = format!(
+                            "{}, {}",
+                            child.parent_job_name,
+                            lowercase_first(&child.parent_run_title)
+                        );
+                        view! {
+                            <GridItem><Caption2 class=class_names.label>"Parent run"</Caption2></GridItem>
+                            <GridItem>
+                                <div data-testid="run-parent-link"><Link href=href>{text}</Link></div>
+                            </GridItem>
+                            <GridItem><Caption2 class=class_names.label>"Runs as"</Caption2></GridItem>
+                            <GridItem><Body1 attr:data-testid="run-runs-as">{runs_as}</Body1></GridItem>
+                        }
+                    })}
 
                     <GridItem><Caption2 class=class_names.label>"Started by"</Caption2></GridItem>
                     <GridItem><Body1 attr:data-testid="run-started-by">{detail.started_by_label}</Body1></GridItem>

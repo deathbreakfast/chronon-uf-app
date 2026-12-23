@@ -250,6 +250,16 @@ pub fn ParamBindingFields(
                         let run_value_id = format!("param-{name}-run-value");
                         let hint_id = format!("param-{name}-hint");
                         let fixed_param = StoredValue::new(param.clone());
+                        // The Combobox clears its text on blur unless an option is picked, so
+                        // a typed name counts as picked; the server checks it on save.
+                        Effect::new(move |_| {
+                            let typed = binding.name.get();
+                            if !typed.trim().is_empty()
+                                && binding.picked.with_untracked(|p| p.as_slice() != [typed.as_str()])
+                            {
+                                binding.picked.set(vec![typed]);
+                            }
+                        });
                         let offered = StoredValue::new(offered_names(sample.get_untracked().as_ref()));
                         let hint = move || {
                             let bound = binding.name.get();

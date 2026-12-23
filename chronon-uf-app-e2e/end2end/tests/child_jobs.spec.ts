@@ -16,6 +16,9 @@ async function startChildJob(page: Page, parentName: string, prefix: string) {
   return name;
 }
 
+/** Child 7's row, and not child 17's or 27's. */
+const SEVEN = /(^|\D)7 of 50/;
+
 test.describe("pw-chronon-child-jobs", () => {
   test("pw-chronon-child-jobs-happy-bind-from-drawer", async ({ page }) => {
     const seeded = await seedAuth(page, "admin");
@@ -54,6 +57,8 @@ test.describe("pw-chronon-child-jobs", () => {
     await page.getByTestId("param-parts").getByRole("radio", { name: "From the run" }).check();
     const parts = page.getByTestId("param-parts-run-value").locator("input");
     await parts.fill("child.total");
+    await parts.press("Tab");
+    await expect(parts).toHaveValue("child.total");
     await page.getByTestId("param-batch_size").locator("input").last().fill("500");
     await page.getByTestId("create-job").getByRole("button").click();
 
@@ -83,14 +88,14 @@ test.describe("pw-chronon-child-jobs", () => {
 
     // Filtering refetches the table without reloading the card.
     const table = card.getByTestId("children-table");
-    await expect(table.getByRole("row").filter({ hasText: "7 of 50" })).toHaveCount(1, { timeout: 60_000 });
+    await expect(table.getByRole("row").filter({ hasText: SEVEN })).toHaveCount(1, { timeout: 60_000 });
     await card.getByTestId("children-filter").locator("select").selectOption("running");
-    await expect(table.getByRole("row").filter({ hasText: "24 of 50" })).toHaveCount(1, { timeout: 60_000 });
-    await expect(table.getByRole("row").filter({ hasText: "7 of 50" })).toHaveCount(0);
+    await expect(table.getByRole("row").filter({ hasText: /(^|\D)24 of 50/ })).toHaveCount(1, { timeout: 60_000 });
+    await expect(table.getByRole("row").filter({ hasText: SEVEN })).toHaveCount(0);
     await expect(page.getByTestId("children-loading")).toHaveCount(0);
     await card.getByTestId("children-filter").locator("select").selectOption("all");
 
-    await table.getByRole("row").filter({ hasText: "7 of 50" }).click();
+    await table.getByRole("row").filter({ hasText: SEVEN }).click();
     await expect(page.getByTestId("chronon-run-title")).toHaveText("Child 7 of 50", { timeout: 60_000 });
     await expect(page.getByTestId("chronon-run-breadcrumb")).toContainText(seeded.fixtures.reindex_job_name);
     await expect(page.getByTestId("run-parent-link")).toBeVisible();
