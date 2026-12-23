@@ -4,10 +4,13 @@ use leptos::ev;
 use leptos::prelude::*;
 use leptos::task::spawn_local_scoped;
 
-use crate::components::ConcurrencyValues;
-use crate::pages::job_create::form_state::{build_create_params_by_field, collect_param_values};
+use crate::components::{
+    build_params_with_bindings, Bindings, ChildFieldsState, ConcurrencyValues,
+};
+use crate::pages::job_create::form_state::collect_param_values;
 use crate::server::{
-    run_job_now, update_job, JobStatus, OnBusy, ScriptParam, UpdateJobOutcome, UpdateJobRequest,
+    run_job_now, update_job, ChildPolicy, JobStatus, OnBusy, ScriptParam, TemplateFieldError,
+    UpdateJobOutcome, UpdateJobRequest,
 };
 
 use super::loaded::JobPageCtx;
@@ -19,6 +22,14 @@ pub(super) struct JobDetailFormState {
     pub params: RwSignal<HashMap<String, RwSignal<String>>>,
     pub param_errors: RwSignal<HashMap<String, String>>,
     pub concurrency: ConcurrencyValues,
+    /// Parent and set rules, for a job a parent spawns.
+    pub child: Option<ChildFieldsState>,
+    /// Fixed value or run value per parameter, for a job a parent spawns.
+    pub bindings: RwSignal<Bindings>,
+    /// Opens the Run values drawer.
+    pub drawer_open: RwSignal<bool>,
+    /// The parameter the drawer's pick fills.
+    pub active_param: RwSignal<Option<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -32,6 +43,8 @@ struct UpdateFormValues {
     expected_revision: u32,
     concurrency: u32,
     on_busy: OnBusy,
+    parent_job_id: Option<String>,
+    child_policy: Option<ChildPolicy>,
 }
 
 fn build_update_payload_from_values(values: UpdateFormValues) -> UpdateJobRequest {
@@ -45,6 +58,8 @@ fn build_update_payload_from_values(values: UpdateFormValues) -> UpdateJobReques
         expected_revision: Some(values.expected_revision),
         concurrency: Some(values.concurrency),
         on_busy: Some(values.on_busy),
+        parent_job_id: values.parent_job_id.filter(|p| !p.is_empty()),
+        child_policy: values.child_policy,
     }
 }
 
@@ -100,11 +115,13 @@ pub(super) fn submit_run_now(
     });
 }
 
+#[allow(clippy::large_types_passed_by_value)]
 pub(super) fn make_edit_callback(
     ctx: JobPageCtx,
     form: JobDetailFormState,
     save_error: RwSignal<Option<crate::errors::FriendlyError>>,
     seed_params: impl Fn() -> HashMap<String, RwSignal<String>> + Send + Sync + 'static,
+    seed_bindings: impl Fn() -> Bindings + Send + Sync + 'static,
 ) -> Callback<()> {
     Callback::new(move |()| {
         if ctx.is_editing.get() {
@@ -116,12 +133,17 @@ pub(super) fn make_edit_callback(
         form.pool
             .set(crate::server::effective_job_pool(job.pool.as_deref()).to_string());
         form.params.set(seed_params());
+        form.bindings.set(seed_bindings());
+        if let Some(child) = form.child {
+            child.reset_from(&job);
+        }
         form.param_errors.set(HashMap::new());
         form.concurrency.reset(job.concurrency.max(1), job.on_busy);
         ctx.is_editing.set(true);
     })
 }
 
+#[allow(clippy::large_types_passed_by_value)]
 pub(super) fn make_save_callback(
     ctx: JobPageCtx,
     form: JobDetailFormState,
@@ -139,7 +161,13 @@ pub(super) fn make_save_callback(
             return;
         };
         let values = collect_param_values(&form.params.get());
-        let params = match build_create_params_by_field(&script_params.get(), &values) {
+        let bound_on = form.child.is_some();
+        let params = match build_params_with_bindings(
+            &script_params.get(),
+            &values,
+            &form.bindings.get(),
+            bound_on,
+        ) {
             Ok(params) => {
                 form.param_errors.set(HashMap::new());
                 params
@@ -164,6 +192,8 @@ pub(super) fn make_save_callback(
             expected_revision: job.revision,
             concurrency,
             on_busy: form.concurrency.on_busy_value(),
+            parent_job_id: form.child.map(|c| c.parent.get()),
+            child_policy: form.child.map(|c| c.policy()),
         });
         save_loading.set(true);
         spawn_local_scoped(async move {
@@ -177,7 +207,22 @@ pub(super) fn make_save_callback(
                 Ok(conflict @ UpdateJobOutcome::Conflict { .. }) => {
                     save_error.set(crate::errors::stale_revision(&conflict));
                 }
-                Err(e) => save_error.set(Some(crate::errors::friendly_job_error(&e, &job))),
+                Err(e) => {
+                    // A run value Chronon refuses goes back on its parameter's field.
+                    if let Some((param, message)) =
+                        TemplateFieldError::parse_server_text(&e.to_string())
+                    {
+                        form.param_errors.update(|errors| {
+                            errors.insert(param, message);
+                        });
+                        save_error.set(Some(crate::errors::FriendlyError::new(
+                            "Fix the marked parameters",
+                            "Each one says what it needs. Then save again.",
+                        )));
+                    } else {
+                        save_error.set(Some(crate::errors::friendly_job_error(&e, &job)));
+                    }
+                }
             }
             save_loading.set(false);
         });
@@ -210,6 +255,8 @@ mod tests {
             expected_revision: 3,
             concurrency: 5,
             on_busy: crate::server::OnBusy::Queue,
+            parent_job_id: Some(String::new()),
+            child_policy: None,
         });
 
         assert_eq!(payload.job_name, "job-a");

@@ -46,7 +46,7 @@ async fn require_job_id_action(
 
 /// Require View on the job a run belongs to. A run with no job is refused.
 #[cfg(feature = "ssr")]
-async fn require_run_view(
+pub(super) async fn require_run_view(
     backend: &dyn ChrononCoordinatorBackend,
     run: &chronon_coordinator::models::Run,
 ) -> Result<Option<chronon_coordinator::models::Job>, ServerFnError> {
@@ -340,7 +340,7 @@ pub async fn get_run_detail(
         None => false,
     };
     let now = chrono::Utc::now();
-    let detail = RunDetail {
+    let mut detail = RunDetail {
         title: chronon_backend::run_title(run.started_at.unwrap_or(run.scheduled_for), now),
         root_run_id: root.run_id.clone(),
         started_by,
@@ -357,7 +357,14 @@ pub async fn get_run_detail(
             job.as_ref()
                 .map_or_else(|| run.script_name.clone(), |j| j.job_name.clone()),
         ),
+        child_of: None,
+        runs_as: String::new(),
+        param_rows: Vec::new(),
+        run_values: Vec::new(),
+        outputs: Vec::new(),
+        is_parent: false,
     };
+    super::children::fill_child_detail(backend, &run, job.as_ref(), &mut detail).await?;
     Ok(Some(detail))
 }
 

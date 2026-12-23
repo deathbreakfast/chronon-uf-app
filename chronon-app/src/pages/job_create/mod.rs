@@ -13,18 +13,20 @@ use orbital::primitives::{
     MessageBarBody, MessageBarIntent, MessageBarTitle,
 };
 
-use crate::components::{ConcurrencyFields, ConcurrencyValues};
+use crate::components::{
+    build_params_with_bindings, seed_bindings, Bindings, ChildFieldsState, ConcurrencyFields,
+    ConcurrencyValues, RunValuesDrawer,
+};
 use crate::server::{
     create_job, get_scripts, CreateJobRequest, CreateJobScheduleType, OnBusy, ScheduleField,
-    SchedulePreview, Script, DEFAULT_POOL,
+    SchedulePreview, Script, TemplateFieldError, DEFAULT_POOL,
 };
 use components::{
     ActionsSection, AdvancedOptionsSection, BasicInfoSection, OwnedBySection, ParametersSection,
     RunOnceFields, ScheduleSection,
 };
 use form_state::{
-    build_create_params_by_field, collect_param_values, errors_summary, run_once_instant,
-    seed_param_signals, FieldErrors,
+    collect_param_values, errors_summary, run_once_instant, seed_param_signals, FieldErrors,
 };
 
 /// Label for a field-error key in the summary at the top of the form.
@@ -35,6 +37,7 @@ fn field_label(key: &str) -> String {
         "cron" => "Cron".to_string(),
         "timezone" => "Timezone".to_string(),
         "run_once" => "Date and time".to_string(),
+        "parent" => "Parent job".to_string(),
         other => other.strip_prefix("param:").unwrap_or(other).to_string(),
     }
 }
@@ -49,6 +52,33 @@ pub enum ScheduleType {
     RunOnce,
     /// No automatic schedule; the job only runs when triggered manually.
     Manual,
+    /// Runs only when a run of its parent job spawns it.
+    Child,
+}
+
+/// Binds the parameter in focus to `name`; with none in focus, the first parameter on From
+/// the run that has no value yet, else the first parameter.
+pub fn pick_run_value(bindings: RwSignal<Bindings>, active: RwSignal<Option<String>>, name: &str) {
+    let all = bindings.get_untracked();
+    let target = active
+        .get_untracked()
+        .and_then(|p| all.get(&p).copied())
+        .or_else(|| {
+            let mut open: Vec<(&String, &crate::components::ParamBinding)> = all
+                .iter()
+                .filter(|(_, b)| b.is_from_run() && b.name.get_untracked().trim().is_empty())
+                .collect();
+            open.sort_by(|a, b| a.0.cmp(b.0));
+            open.first().map(|(_, b)| **b)
+        })
+        .or_else(|| {
+            let mut names: Vec<&String> = all.keys().collect();
+            names.sort();
+            names.first().and_then(|n| all.get(*n).copied())
+        });
+    if let Some(binding) = target {
+        binding.bind_to(name);
+    }
 }
 
 /// Job creation page
@@ -90,6 +120,12 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
     let pool = RwSignal::new(String::from(DEFAULT_POOL));
     let create_loading = RwSignal::new(false);
     let create_error = RwSignal::new(None::<crate::errors::FriendlyError>);
+    let child = ChildFieldsState::new(None);
+    let bindings = RwSignal::new(Bindings::new());
+    let drawer_open = RwSignal::new(false);
+    let active_param = RwSignal::new(None::<String>);
+    let is_child = Signal::derive(move || schedule_type.get() == ScheduleType::Child);
+    let sample = Signal::derive(move || child.sample());
 
     // Seed param defaults when the selected script changes.
     Effect::new(move || {
@@ -97,10 +133,12 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
         let scripts = scripts_res.get().and_then(Result::ok).unwrap_or_default();
         if script_name.is_empty() {
             param_signals.set(HashMap::new());
+            bindings.set(Bindings::new());
             return;
         }
         if let Some(script) = scripts.iter().find(|s| s.name == script_name) {
             param_signals.set(seed_param_signals(&script.params));
+            bindings.set(seed_bindings(&script.params, None));
         }
     });
 
@@ -164,11 +202,17 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                 }
             }
             ScheduleType::Manual => {}
+            ScheduleType::Child => {
+                if child.parent.get().is_empty() {
+                    found.push(("parent".into(), "Choose the parent job.".into()));
+                }
+            }
         }
         let values = collect_param_values(&param_signals.get());
+        let bound_on = is_child.get();
         let params = match script
             .as_ref()
-            .map(|s| build_create_params_by_field(&s.params, &values))
+            .map(|s| build_params_with_bindings(&s.params, &values, &bindings.get(), bound_on))
         {
             Some(Ok(params)) => {
                 param_errors.set(HashMap::new());
@@ -208,6 +252,7 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                 ScheduleType::Cron => CreateJobScheduleType::Cron,
                 ScheduleType::RunOnce => CreateJobScheduleType::RunOnce,
                 ScheduleType::Manual => CreateJobScheduleType::Manual,
+                ScheduleType::Child => CreateJobScheduleType::Child,
             },
             cron_expr: is_cron.then(|| cron_expression.get()),
             timezone: is_cron
@@ -221,6 +266,8 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
             max_retries: max_retries.get().parse::<u32>().unwrap_or(3),
             pool: Some(pool.get()),
             owned_by: Some(owned_by.get()).filter(|g| !g.is_empty()),
+            parent_job_id: bound_on.then(|| child.parent.get()),
+            child_policy: bound_on.then(|| child.policy()),
         };
 
         leptos::task::spawn_local_scoped(async move {
@@ -231,7 +278,19 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                         NavigateOptions::default(),
                     );
                 }),
-                Err(err) => create_error.set(Some(crate::errors::friendly_error(&err))),
+                Err(err) => {
+                    // A run value Chronon refuses goes back on its parameter's field.
+                    if let Some((param, message)) =
+                        TemplateFieldError::parse_server_text(&err.to_string())
+                    {
+                        param_errors.update(|e| {
+                            e.insert(param.clone(), message.clone());
+                        });
+                        errors.set(vec![(format!("param:{param}"), message)]);
+                    } else {
+                        create_error.set(Some(crate::errors::friendly_error(&err)));
+                    }
+                }
             }
             create_loading.set(false);
         });
@@ -292,6 +351,11 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                             scripts=scripts.get()
                             param_signals=param_signals
                             param_errors=param_errors
+                            bindings=bindings
+                            binding_on=is_child
+                            sample=sample
+                            drawer_open=drawer_open
+                            active=active_param
                         />
                         </div>
                     </Show>
@@ -304,6 +368,7 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                         preview=preview
                         run_once=run_once
                         errors=errors_signal
+                        child=child
                     />
                     </div>
 
@@ -328,7 +393,14 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                         on_cancel=on_cancel
                         on_create=on_create
                         create_loading=create_loading
-                        blocked=Signal::derive(move || concurrency.parsed().is_err())
+                        blocked=Signal::derive(move || {
+                            concurrency.parsed().is_err() || (is_child.get() && child.no_parents())
+                        })
+                    />
+                    <RunValuesDrawer
+                        open=drawer_open
+                        sample=sample
+                        on_pick=Callback::new(move |name: String| pick_run_value(bindings, active_param, &name))
                     />
                     {move || create_error.get().map(|e| view! { <crate::errors::ErrorBar error=e /> })}
                 </Flex>

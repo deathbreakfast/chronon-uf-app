@@ -6,8 +6,11 @@ use orbital::primitives::{Button, ButtonAppearance, Flex, FlexAlign, FlexJustify
 
 use crate::components::RunStatusBadge;
 use crate::pages::job_detail::{RunNowDialog, RunNowDialogInput, RunStarted, RunStartedNotice};
-use crate::server::{RunDetail, RunStatus};
+use crate::server::{run_job_now, RunDetail, RunStatus};
 
+use super::child_params::{ChildParamsCard, OutputsCard};
+use super::children_card::ChildrenSection;
+use super::run_info_grid::lowercase_first;
 use super::{RunAttemptsCard, RunInfoGrid, RunLogsDisplay};
 
 /// Loaded run detail body — values derived from `run_res` so refetch updates in place.
@@ -29,7 +32,19 @@ pub fn RunDetailContent(
         .map(|d| d.run.job_name.clone())
         .unwrap_or_default();
 
-    let title = Memo::new(move |_| detail.get().map(|d| d.title).unwrap_or_default());
+    let child_of = first.as_ref().and_then(|d| d.child_of.clone());
+    let is_child = child_of.is_some();
+    let title = Memo::new(move |_| {
+        detail
+            .get()
+            .map(|d| {
+                d.child_of
+                    .as_ref()
+                    .map_or(d.title, crate::server::ChildOf::label)
+            })
+            .unwrap_or_default()
+    });
+    let is_parent = Signal::derive(move || detail.get().is_some_and(|d| d.is_parent));
     let status = Memo::new(move |_| detail.get().map(|d| d.run.status));
     let can_run = Memo::new(move |_| detail.get().is_some_and(|d| d.can_run));
     let root_run_id =
@@ -69,6 +84,65 @@ pub fn RunDetailContent(
     });
     let job_href = chronon_backend::chronon_job_path(&job_id);
 
+    // Run this child again: one more run of the child job with the values this child got.
+    // It runs outside the settled set.
+    let child_again_loading = RwSignal::new(false);
+    let child_again_error = RwSignal::new(None::<crate::errors::FriendlyError>);
+    let child_job_id = StoredValue::new(job_id);
+    let run_child_again = Callback::new(move |_| {
+        let Some(d) = detail.get_untracked() else {
+            return;
+        };
+        child_again_loading.set(true);
+        child_again_error.set(None);
+        let pool = d.pool.clone();
+        leptos::task::spawn_local_scoped(async move {
+            match run_job_now(child_job_id.get_value(), Some(d.params)).await {
+                Ok(run_id) => run_started.set(Some(RunStarted { run_id, pool })),
+                Err(e) => child_again_error.set(Some(crate::errors::friendly_error(&e))),
+            }
+            child_again_loading.set(false);
+        });
+    });
+    let can_run_child_again =
+        Memo::new(move |_| is_child && can_run.get() && status.get() == Some(RunStatus::Failed));
+    let spawned_line = child_of.as_ref().map(|c| {
+        format!(
+            "{job_name}, spawned by {}'s {}",
+            c.parent_job_name,
+            lowercase_first(&c.parent_run_title)
+        )
+    });
+    let breadcrumb = child_of.clone().map_or_else(
+        || {
+            view! {
+                <BreadcrumbItem>
+                    <Link href=job_href.clone()>{job_name.clone()}</Link>
+                </BreadcrumbItem>
+            }
+            .into_any()
+        },
+        |child| view! {
+            <BreadcrumbItem>
+                <Link href=chronon_backend::chronon_job_path(&child.parent_job_id)>{child.parent_job_name.clone()}</Link>
+            </BreadcrumbItem>
+            <BreadcrumbDivider />
+            <BreadcrumbItem>
+                <Link href=chronon_backend::chronon_run_path(&child.parent_run_id)>{child.parent_run_title.clone()}</Link>
+            </BreadcrumbItem>
+        }
+        .into_any(),
+    );
+    let child_params = child_of.as_ref().map(|_| {
+        move || {
+            detail.get().map(|d| {
+                view! {
+                    <ChildParamsCard rows=d.param_rows run_values=d.run_values />
+                }
+            })
+        }
+    });
+
     view! {
         <Flex vertical=true gap=SpacingSize::Size240.flex_gap()>
             <div id="chronon-run-detail-breadcrumb" data-testid="chronon-run-breadcrumb">
@@ -77,9 +151,7 @@ pub fn RunDetailContent(
                         <Link href="/chronon/jobs">"Jobs"</Link>
                     </BreadcrumbItem>
                     <BreadcrumbDivider />
-                    <BreadcrumbItem>
-                        <Link href=job_href>{job_name}</Link>
-                    </BreadcrumbItem>
+                    {breadcrumb}
                     <BreadcrumbDivider />
                     <BreadcrumbItem>
                         <BreadcrumbButton current=true>{move || title.get()}</BreadcrumbButton>
@@ -95,7 +167,18 @@ pub fn RunDetailContent(
                         <div data-testid="chronon-run-title"><Title3>{move || title.get()}</Title3></div>
                         {move || status.get().map(|s| view! { <RunStatusBadge status=s /> })}
                     </Flex>
-                    <Show when=move || can_run.get() fallback=|| ()>
+                    <Show when=move || can_run_child_again.get() fallback=|| ()>
+                        <div data-testid="run-child-again-button">
+                            <Button
+                                appearance=ButtonAppearance::Secondary
+                                disabled=Signal::derive(move || child_again_loading.get())
+                                on_click=run_child_again
+                            >
+                                "Run this child again"
+                            </Button>
+                        </div>
+                    </Show>
+                    <Show when=move || can_run.get() && !is_child fallback=|| ()>
                         <div data-testid="run-again-button">
                             <Button
                                 appearance=ButtonAppearance::Secondary
@@ -108,11 +191,27 @@ pub fn RunDetailContent(
                     </Show>
                 </Flex>
             </div>
+            {spawned_line.map(|line| view! {
+                <div data-testid="run-spawned-by"><orbital::components::Caption1>{line}</orbital::components::Caption1></div>
+            })}
+            {move || child_again_error.get().map(|e| view! { <crate::errors::ErrorBar error=e /> })}
             {dialog}
 
             <div id="chronon-run-detail-timing">
                 {move || detail.get().map(|d| view! { <RunInfoGrid detail=d /> })}
             </div>
+
+            {child_params}
+
+            <ChildrenSection
+                run_id=current_run_id
+                is_parent=is_parent
+                refresh=attempts_refresh
+            />
+
+            {move || detail.get().filter(|d| !d.outputs.is_empty()).map(|d| view! {
+                <OutputsCard outputs=d.outputs />
+            })}
 
             <RunAttemptsCard
                 root_run_id=root_run_id

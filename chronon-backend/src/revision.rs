@@ -87,6 +87,14 @@ fn value_text(value: &Value) -> String {
 
 /// Schedule as its sentence, with the cron in brackets: `Every day at 02:00 UTC (0 2 * * *)`.
 fn schedule_text(snapshot: &Value) -> String {
+    if let Some(parent) = snapshot
+        .get("schedule_kind")
+        .and_then(|k| k.get("child"))
+        .and_then(|c| c.get("parent_job_id"))
+        .and_then(Value::as_str)
+    {
+        return format!("{} ({parent})", crate::schedule::CHILD_SCHEDULE_TEXT);
+    }
     match str_field(snapshot, "schedule_kind").unwrap_or("cron") {
         "run_once" => str_field(snapshot, "run_once_at")
             .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
@@ -329,6 +337,8 @@ mod tests {
             retry_base_delay_ms: 0,
             yours: false,
             owner_team: String::new(),
+            parent_job_id: None,
+            child_policy: None,
             on_busy: crate::OnBusy::Skip,
             always_queues: false,
         }

@@ -136,19 +136,39 @@ pub fn group_runs(runs: &[CoreRun]) -> Vec<RunGroup<'_>> {
     let mut group_of_run: HashMap<&str, usize> = HashMap::new();
     let mut groups_of_job: HashMap<&str, Vec<usize>> = HashMap::new();
 
+    // A child's attempts share its place in its set; its root and parent are its parent's.
+    let mut group_of_child: HashMap<(&str, i32), usize> = HashMap::new();
+
     for run in sorted {
-        let linked = run
-            .root_run_id
-            .as_deref()
-            .filter(|root| *root != run.run_id)
-            .and_then(|root| group_of_run.get(root).copied())
-            .or_else(|| {
-                run.parent_run_id
-                    .as_deref()
-                    .and_then(|parent| group_of_run.get(parent).copied())
-            });
         let job_key = run.job_id.as_deref().unwrap_or("");
+        let child_key = run.child_set_id.as_deref().zip(run.child_index);
+        // Lineage links only join attempts of the same job, so a parent's children and its
+        // Then run stay runs of their own.
+        let same_job = |i: usize| {
+            groups[i].first().is_some_and(|first: &&CoreRun| {
+                first.job_id.as_deref() == Some(job_key) && first.child_set_id.is_none()
+            })
+        };
+        let linked = child_key.map_or_else(
+            || {
+                run.root_run_id
+                    .as_deref()
+                    .filter(|root| *root != run.run_id)
+                    .and_then(|root| group_of_run.get(root).copied())
+                    .filter(|&i| same_job(i))
+                    .or_else(|| {
+                        run.parent_run_id
+                            .as_deref()
+                            .and_then(|parent| group_of_run.get(parent).copied())
+                            .filter(|&i| same_job(i))
+                    })
+            },
+            |key| group_of_child.get(&key).copied(),
+        );
         let target = linked.or_else(|| {
+            if child_key.is_some() {
+                return None;
+            }
             (run.attempt > 1)
                 .then(|| {
                     groups_of_job.get(job_key).and_then(|indexes| {
@@ -164,12 +184,17 @@ pub fn group_runs(runs: &[CoreRun]) -> Vec<RunGroup<'_>> {
         let index = target.unwrap_or_else(|| {
             groups.push(Vec::new());
             let i = groups.len() - 1;
-            groups_of_job.entry(job_key).or_default().push(i);
+            if child_key.is_none() {
+                groups_of_job.entry(job_key).or_default().push(i);
+            }
             i
         });
         groups[index].push(run);
+        if let Some(key) = child_key {
+            group_of_child.insert(key, index);
+        }
         group_of_run.insert(run.run_id.as_str(), index);
-        if let Some(root) = run.root_run_id.as_deref() {
+        if let Some(root) = run.root_run_id.as_deref().filter(|_| child_key.is_none()) {
             group_of_run.entry(root).or_insert(index);
         }
     }

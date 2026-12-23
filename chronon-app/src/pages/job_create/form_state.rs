@@ -165,6 +165,7 @@ mod tests {
             param_type: param_type.to_string(),
             default: default.map(str::to_string),
             required,
+            bind: None,
         }
     }
 

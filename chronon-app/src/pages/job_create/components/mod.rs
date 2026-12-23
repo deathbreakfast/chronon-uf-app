@@ -13,5 +13,5 @@ pub use advanced_options::AdvancedOptionsSection;
 pub use basic_info::BasicInfoSection;
 pub use form_section_card::FormSectionCard;
 pub use owned_by::OwnedBySection;
-pub use parameters::{ParametersSection, TypedParamFields};
+pub use parameters::{typed_param_control, ParametersSection, TypedParamFields};
 pub use schedule::{RunOnceFields, ScheduleSection};

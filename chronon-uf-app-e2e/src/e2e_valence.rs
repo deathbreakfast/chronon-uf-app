@@ -10,7 +10,7 @@ use chronon_coordinator::{
     snapshot_job_actor_from_valence, validate_external_job_actor_json, ChrononCoordinatorBackend,
     Job, JobRevision, Result as ChrononResult, Run, ScheduleKind, ScriptRegistry,
 };
-use chronon_core::{OnBusy, Result as CoreResult, RunStatus, ScriptContext};
+use chronon_core::{ChildPolicy, ChildSet, OnBusy, Result as CoreResult, RunStatus, ScriptContext};
 use chronon_executor::ScriptDescriptor;
 use gauge::manifest_sync::{
     sync_permission_manifests, PermissionDomainInput, PermissionInput, PermissionManifestInput,
@@ -73,6 +73,18 @@ pub struct FixtureIds {
     /// Runs one at a time, set to queue, with a run going and one waiting for a slot.
     pub queue_full_job_id: String,
     pub queue_full_job_name: String,
+    /// Parent job whose runs spawn `e2e-reindex-part` children.
+    pub reindex_job_id: String,
+    pub reindex_job_name: String,
+    /// Child job: `part` bound to `{child.index}`, five at once.
+    pub reindex_part_job_id: String,
+    pub reindex_part_job_name: String,
+    /// Parent run with 50 children: 23 done, 5 running, 22 waiting for a slot.
+    pub reindex_run_id: String,
+    /// Parent run whose child 2 of 3 failed after four attempts.
+    pub reindex_failed_run_id: String,
+    /// Last attempt of that failed child.
+    pub reindex_failed_child_run_id: String,
 }
 
 /// Jobs the resource-access specs change, one per story so lanes never share one.
@@ -196,13 +208,29 @@ fn e2e_script_registry() -> ScriptRegistry {
         .with_description("Makes thumbnails for new uploads."),
     ));
     registry.register(thumbnails);
+    let reindex_part: &'static ScriptDescriptor = Box::leak(Box::new(
+        ScriptDescriptor::with_signature(
+            E2E_REINDEX_PART_SCRIPT_NAME,
+            e2e_echo_invoke,
+            r#"{"part":{"type":"u32","bind":"child.index"},"parts":"u32","batch_size":"u32"}"#,
+            0x7265_696e_6478,
+        )
+        .with_description("Reindexes one part of the search index."),
+    ));
+    registry.register(reindex_part);
     registry
 }
+
+/// Lab script a child job runs; `part` is bound to `child.index`.
+pub const E2E_REINDEX_PART_SCRIPT_NAME: &str = "e2e_reindex_part";
+pub const E2E_REINDEX_JOB_NAME: &str = "e2e-reindex-search";
+pub const E2E_REINDEX_PART_JOB_NAME: &str = "e2e-reindex-part";
 
 #[derive(Default)]
 struct LocalBackend {
     jobs: Mutex<Vec<Job>>,
     runs: Mutex<Vec<Run>>,
+    child_sets: Mutex<Vec<ChildSet>>,
     revisions: Mutex<Vec<(String, JobRevision)>>,
     /// Rebuilds a run's stored actor into its own Valence when the run starts, as the host's
     /// Chronon context factory does.
@@ -319,6 +347,35 @@ impl LocalBackend {
 impl ChrononCoordinatorBackend for LocalBackend {
     async fn load_jobs_from_db(&self) -> ChrononResult<()> {
         Ok(())
+    }
+
+    async fn list_child_sets(&self, run_id: &str) -> ChrononResult<Vec<ChildSet>> {
+        Ok(self
+            .child_sets
+            .lock()
+            .expect("child sets lock")
+            .iter()
+            .filter(|set| set.parent_run_id == run_id)
+            .cloned()
+            .collect())
+    }
+
+    async fn list_set_runs(
+        &self,
+        set_id: &str,
+        offset: usize,
+        limit: usize,
+    ) -> ChrononResult<Vec<Run>> {
+        let mut runs: Vec<Run> = self
+            .runs
+            .lock()
+            .expect("runs lock")
+            .iter()
+            .filter(|r| r.child_set_id.as_deref() == Some(set_id))
+            .cloned()
+            .collect();
+        runs.sort_by_key(|r| (r.child_index, r.attempt));
+        Ok(runs.into_iter().skip(offset).take(limit).collect())
     }
 
     async fn upsert_job(&self, job: Job) -> ChrononResult<()> {
@@ -784,6 +841,8 @@ async fn bootstrap_chronon_fixtures(
     let request_job_id = seed_manual_job(coordinator, valence, E2E_REQUEST_JOB_NAME).await?;
     let refused_job_id = seed_manual_job(coordinator, valence, E2E_REFUSED_JOB_NAME).await?;
 
+    let reindex = seed_child_sets(local, valence).await?;
+
     let mut ops_purge = Job::new(E2E_OPS_PURGE_JOB_NAME, E2E_PURGE_SCRIPT_NAME);
     ops_purge.schedule_kind = ScheduleKind::Cron;
     ops_purge.cron_expr = Some("0 3 * * *".into());
@@ -835,6 +894,173 @@ async fn bootstrap_chronon_fixtures(
         busy_job_name: E2E_BUSY_JOB_NAME.into(),
         queue_full_job_id,
         queue_full_job_name: E2E_QUEUE_FULL_JOB_NAME.into(),
+        reindex_job_name: E2E_REINDEX_JOB_NAME.into(),
+        reindex_part_job_name: E2E_REINDEX_PART_JOB_NAME.into(),
+        ..reindex
+    })
+}
+
+/// One child run of `set`, attempt `attempt`, in `status`.
+fn child_run(
+    parent: &Run,
+    set: &ChildSet,
+    child_job: &Job,
+    index: u32,
+    attempt: i32,
+    status: RunStatus,
+) -> Run {
+    let now = Utc::now();
+    let created = parent.scheduled_for + chrono::Duration::seconds(i64::from(index));
+    let mut run = Run::new(E2E_REINDEX_PART_SCRIPT_NAME, created);
+    run.job_id = Some(child_job.job_id.clone());
+    run.status = status;
+    run.attempt = attempt;
+    run.parent_run_id = Some(parent.run_id.clone());
+    run.root_run_id = Some(parent.run_id.clone());
+    run.child_set_id = Some(set.set_id.clone());
+    run.child_index = i32::try_from(index).ok();
+    run.actor_json = parent.actor_json.clone();
+    run.params_json = serde_json::json!({"part": index, "parts": set.count, "batch_size": 500});
+    run.run_values_json = serde_json::json!({
+        "run": {"id": run.run_id, "attempt": attempt},
+        "job": {"id": child_job.job_id, "name": child_job.job_name},
+        "script": {"name": E2E_REINDEX_PART_SCRIPT_NAME},
+        "root": {"run_id": parent.run_id},
+        "depth": 1,
+        "parent": {"run_id": parent.run_id, "params": {}, "output": {}},
+        "child": {
+            "index": index,
+            "number": index + 1,
+            "count": set.count,
+            "key": null,
+            "item": null,
+            "set_id": set.set_id,
+        },
+    });
+    match status {
+        RunStatus::Success | RunStatus::Failed => {
+            run.started_at = Some(created);
+            run.finished_at = Some(created + chrono::Duration::seconds(40));
+            run.duration_ms = Some(40_000);
+        }
+        RunStatus::Running => run.started_at = Some(now - chrono::Duration::seconds(20)),
+        _ => {}
+    }
+    if status == RunStatus::Success {
+        run.outputs_json = serde_json::json!({"indexed": 500});
+    }
+    if status == RunStatus::Failed {
+        run.error_json = Some(serde_json::json!({ "message": "search node timed out" }));
+    }
+    run
+}
+
+/// A parent job, its child job, a parent run whose 50 children are partway through, and a
+/// finished parent run whose child 2 of 3 failed after four attempts.
+async fn seed_child_sets(local: &LocalBackend, valence: &Valence) -> anyhow::Result<FixtureIds> {
+    let coordinator: &dyn ChrononCoordinatorBackend = local;
+    let mut parent = Job::new(E2E_REINDEX_JOB_NAME, E2E_SCRIPT_NAME);
+    parent.schedule_kind = ScheduleKind::Manual;
+    parent.enabled = true;
+    parent.script_sig_hash = "e2e-sig".into();
+    let parent_id = parent.job_id.clone();
+    coordinator
+        .upsert_job_with_valence(valence, parent)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+
+    let mut child = Job::new(E2E_REINDEX_PART_JOB_NAME, E2E_REINDEX_PART_SCRIPT_NAME);
+    child.schedule_kind = ScheduleKind::Child {
+        parent_job_id: parent_id.clone(),
+    };
+    child.enabled = true;
+    child.script_sig_hash = "e2e-sig".into();
+    child.concurrency = 5;
+    child.params_json =
+        serde_json::json!({"part": "{child.index}", "parts": "{child.count}", "batch_size": 500});
+    child.set_child_policy(&ChildPolicy::default());
+    let child_id = child.job_id.clone();
+    coordinator
+        .upsert_job_with_valence(valence, child)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let child = coordinator
+        .get_job(&child_id)
+        .await
+        .ok_or_else(|| anyhow::anyhow!("child job missing"))?;
+    let actor = coordinator
+        .get_job(&parent_id)
+        .await
+        .map(|j| j.actor_json)
+        .unwrap_or_default();
+
+    // Running parent: 23 done, 5 running, 22 waiting.
+    let at = Utc::now() - chrono::Duration::minutes(5);
+    let mut running = Run::new(E2E_SCRIPT_NAME, at);
+    running.job_id = Some(parent_id.clone());
+    running.status = RunStatus::Running;
+    running.started_at = Some(at);
+    running.actor_json = actor.clone();
+    running.run_values_json = serde_json::json!({"run": {"id": running.run_id}});
+    let mut set = ChildSet::new(running.run_id.clone(), child_id.clone(), 50);
+    set.succeeded = 23;
+    set.created_at = at;
+    for index in 0..50 {
+        let status = match index {
+            0..23 => RunStatus::Success,
+            23..28 => RunStatus::Running,
+            _ => RunStatus::Queued,
+        };
+        local.store_run(child_run(&running, &set, &child, index, 1, status));
+    }
+    let reindex_run_id = running.run_id.clone();
+    local.store_run(running);
+    local.child_sets.lock().expect("child sets lock").push(set);
+
+    // Finished parent: child 2 of 3 failed on all four attempts.
+    let at = Utc::now() - chrono::Duration::hours(2);
+    let mut failed = Run::new(E2E_SCRIPT_NAME, at);
+    failed.job_id = Some(parent_id.clone());
+    failed.status = RunStatus::Failed;
+    failed.started_at = Some(at);
+    failed.finished_at = Some(at + chrono::Duration::minutes(3));
+    failed.duration_ms = Some(180_000);
+    failed.actor_json = actor;
+    let mut set = ChildSet::new(failed.run_id.clone(), child_id.clone(), 3);
+    set.succeeded = 2;
+    set.failed = 1;
+    set.created_at = at;
+    set.settled_at = Some(at + chrono::Duration::minutes(3));
+    let mut failed_child_run_id = String::new();
+    for index in 0..3 {
+        if index == 1 {
+            for attempt in 1..=4 {
+                let run = child_run(&failed, &set, &child, index, attempt, RunStatus::Failed);
+                failed_child_run_id = run.run_id.clone();
+                local.store_run(run);
+            }
+        } else {
+            local.store_run(child_run(
+                &failed,
+                &set,
+                &child,
+                index,
+                1,
+                RunStatus::Success,
+            ));
+        }
+    }
+    let reindex_failed_run_id = failed.run_id.clone();
+    local.store_run(failed);
+    local.child_sets.lock().expect("child sets lock").push(set);
+
+    Ok(FixtureIds {
+        reindex_job_id: parent_id,
+        reindex_part_job_id: child_id,
+        reindex_run_id,
+        reindex_failed_run_id,
+        reindex_failed_child_run_id: failed_child_run_id,
+        ..FixtureIds::default()
     })
 }
 

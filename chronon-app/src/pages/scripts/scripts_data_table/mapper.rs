@@ -63,6 +63,7 @@ mod tests {
             param_type: ty.into(),
             default: None,
             required,
+            bind: None,
         }
     }
 

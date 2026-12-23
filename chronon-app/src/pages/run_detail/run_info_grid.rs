@@ -25,6 +25,14 @@ fn parameter_lines(used: &serde_json::Value, stored: &serde_json::Value) -> Vec<
         .collect()
 }
 
+/// `Run at 01:00 today` → `run at 01:00 today`.
+pub(super) fn lowercase_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_lowercase().chain(chars).collect())
+}
+
 /// Facts grid for a run: job, who started it, timing, the parameters it used, its worker
 /// pool, and the run id last.
 #[component]
@@ -45,6 +53,24 @@ pub fn RunInfoGrid(
         .duration_ms
         .map_or_else(|| "\u{2014}".to_string(), chronon_backend::duration_words);
     let params = parameter_lines(&detail.params, &detail.stored_params);
+    // A child run's parameters get their own card; its facts name the parent run instead.
+    let child_rows = detail.child_of.clone().map(|child| {
+        let href = chronon_backend::chronon_run_path(&child.parent_run_id);
+        let text = format!(
+            "{}, {}",
+            child.parent_job_name,
+            lowercase_first(&child.parent_run_title)
+        );
+        view! {
+            <GridItem><Caption2 class=class_names.label>"Parent run"</Caption2></GridItem>
+            <GridItem>
+                <div data-testid="run-parent-link"><Link href=href>{text}</Link></div>
+            </GridItem>
+            <GridItem><Caption2 class=class_names.label>"Runs as"</Caption2></GridItem>
+            <GridItem><Body1 attr:data-testid="run-runs-as">{detail.runs_as.clone()}</Body1></GridItem>
+        }
+    });
+    let is_child = detail.child_of.is_some();
 
     view! {
         <style>{style_sheet}</style>
@@ -56,6 +82,8 @@ pub fn RunInfoGrid(
                     <GridItem>
                         <div data-testid="run-job-link"><Link href=job_href>{run.job_name}</Link></div>
                     </GridItem>
+
+                    {child_rows}
 
                     <GridItem><Caption2 class=class_names.label>"Started by"</Caption2></GridItem>
                     <GridItem><Body1 attr:data-testid="run-started-by">{detail.started_by_label}</Body1></GridItem>
@@ -69,12 +97,14 @@ pub fn RunInfoGrid(
                     <GridItem><Caption2 class=class_names.label>"Duration"</Caption2></GridItem>
                     <GridItem><Body1>{duration}</Body1></GridItem>
 
-                    <GridItem><Caption2 class=class_names.label>"Parameters"</Caption2></GridItem>
-                    <GridItem>
-                        <div data-testid="run-parameters">
-                            {params.into_iter().map(|line| view! { <Body1>{line}</Body1><br /> }).collect_view()}
-                        </div>
-                    </GridItem>
+                    {(!is_child).then(|| view! {
+                        <GridItem><Caption2 class=class_names.label>"Parameters"</Caption2></GridItem>
+                        <GridItem>
+                            <div data-testid="run-parameters">
+                                {params.into_iter().map(|line| view! { <Body1>{line}</Body1><br /> }).collect_view()}
+                            </div>
+                        </GridItem>
+                    })}
 
                     <GridItem><Caption2 class=class_names.label>"Worker pool"</Caption2></GridItem>
                     <GridItem><Body1>{detail.pool}</Body1></GridItem>

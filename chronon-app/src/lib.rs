@@ -144,6 +144,8 @@
 //!     max_retries: 0,
 //!     pool: None,
 //!     owned_by: None,
+//!     parent_job_id: None,
+//!     child_policy: None,
 //! }).await?;
 //!
 //! update_job(

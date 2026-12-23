@@ -174,6 +174,7 @@ pub async fn create_job(
     ensure_job_name_available(backend, &job_name).await?;
     let job = build_create_job_model(&payload, descriptor.signature_hash.to_string())
         .map_err(|e| ServerFnError::new(e.to_string()))?;
+    check_child_settings(backend, &job).await?;
 
     let created_id = job.job_id.clone();
     let valence = ctx
@@ -233,7 +234,9 @@ pub async fn get_job(
     };
     let held = held_on(&job).await;
     let runs = super::runs::scan_runs(backend, Some(&job.job_id)).await?;
+    let schedule_text = super::children::schedule_text_with_parent(backend, &job).await;
     let mut job = job_for_reader(with_last_run(job, &runs), held);
+    job.schedule_text = schedule_text;
     job.yours = is_owned(&job, &owned_job_ids(&ctx).await);
     job.owner_team = owner_label(&job).await;
     Ok(Some(job))
@@ -345,9 +348,43 @@ pub async fn set_job_paused(
             expected_revision: None,
             concurrency: None,
             on_busy: None,
+            parent_job_id: None,
+            child_policy: None,
         })
     })
     .await
+}
+
+/// Checks what a job a parent spawns names before it's saved: params templates name run
+/// values its runs will have (as Chronon checks when it creates a run), its parent and Then
+/// jobs exist, and the reader can see them. Any job's params are checked the same way.
+#[cfg(feature = "ssr")]
+async fn check_child_settings(
+    backend: &dyn chronon_coordinator::ChrononCoordinatorBackend,
+    job: &chronon_coordinator::models::Job,
+) -> Result<(), ServerFnError> {
+    let parent_id = match &job.schedule_kind {
+        chronon_coordinator::ScheduleKind::Child { parent_job_id } => Some(parent_job_id.clone()),
+        _ => None,
+    };
+    chronon_backend::check_job_params(&job.params_json, parent_id.is_some())
+        .map_err(|e| ServerFnError::new(e.to_server_text()))?;
+    let Some(parent_id) = parent_id else {
+        return Ok(());
+    };
+    let parent = backend
+        .get_job(&parent_id)
+        .await
+        .ok_or_else(|| ServerFnError::new("The parent job is gone. Choose another."))?;
+    require_job(&parent, "View").await?;
+    if let Some(then_id) = job.child_policy().then {
+        let then = backend
+            .get_job(&then_id)
+            .await
+            .ok_or_else(|| ServerFnError::new("The Then run job is gone. Choose another."))?;
+        require_job(&then, "View").await?;
+    }
+    Ok(())
 }
 
 /// Loads the job, refuses a stale save, applies the payload and persists it.
@@ -403,6 +440,7 @@ async fn save_job_update(
     .map_err(|e| ServerFnError::new(e.to_string()))?;
     let updated_job = apply_update_payload_to_job(existing_job, &payload)
         .map_err(|e| ServerFnError::new(e.to_string()))?;
+    check_child_settings(backend, &updated_job).await?;
     let valence = ctx
         .valence()
         .map_err(|e| ServerFnError::new(e.to_string()))?;

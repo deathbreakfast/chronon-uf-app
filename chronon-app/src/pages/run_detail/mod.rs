@@ -1,4 +1,6 @@
 mod attempts;
+mod child_params;
+mod children_card;
 mod content;
 mod run_info_grid;
 mod run_logs_display;
@@ -20,6 +22,14 @@ use crate::server::get_run_detail;
 use skeleton::RunDetailPageSkeleton;
 
 /// Run detail page.
+/// What the run page shows; the body remounts only when this changes.
+#[derive(Clone, PartialEq)]
+enum Shown {
+    Run(String),
+    NotFound,
+    Failed,
+}
+
 #[component]
 pub fn ChrononRunDetailPage() -> impl IntoView {
     let params = leptos_router::hooks::use_params_map();
@@ -49,6 +59,16 @@ pub fn ChrononRunDetailPage() -> impl IntoView {
         }
     });
 
+    // Remount the body only when a different run (or no run) is shown; a refetch of the same
+    // run updates it in place, so its cards and tables keep their state.
+    let shown = Memo::new(move |_| {
+        run_res.get().map(|r| match r {
+            Ok(Some(d)) => Shown::Run(d.run.id),
+            Ok(None) => Shown::NotFound,
+            Err(_) => Shown::Failed,
+        })
+    });
+
     view! {
         <ChrononJobRunLiveSource
             job_id=Signal::derive(move || job_id_for_live.get())
@@ -57,9 +77,9 @@ pub fn ChrononRunDetailPage() -> impl IntoView {
         />
         <ContentContainer data_testid="chronon-run-detail">
             <Transition fallback=move || view! { <RunDetailPageSkeleton /> }>
-                {move || run_res.get().map(|r| match r {
-                    Ok(Some(_)) => view! { <RunDetailContent run_res=run_res /> }.into_any(),
-                    Ok(None) => view! {
+                {move || shown.get().map(|s| match s {
+                    Shown::Run(_) => view! { <RunDetailContent run_res=run_res /> }.into_any(),
+                    Shown::NotFound => view! {
                         <div data-testid="chronon-run-not-found">
                             <EmptyState
                                 message="Run not found"
@@ -71,9 +91,14 @@ pub fn ChrononRunDetailPage() -> impl IntoView {
                             </EmptyState>
                         </div>
                     }.into_any(),
-                    Err(err) => view! {
-                        <crate::errors::ErrorBar error=crate::errors::friendly_error(&err) />
-                    }.into_any(),
+                    Shown::Failed => {
+                        let error = run_res
+                            .get_untracked()
+                            .and_then(Result::err)
+                            .map(|e| crate::errors::friendly_error(&e))
+                            .unwrap_or_else(|| crate::errors::FriendlyError::new("Couldn't load this run", "Try again in a moment."));
+                        view! { <crate::errors::ErrorBar error=error /> }.into_any()
+                    }
                 })}
             </Transition>
         </ContentContainer>

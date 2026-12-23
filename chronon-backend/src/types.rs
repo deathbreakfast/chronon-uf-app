@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-pub use chronon_core::OnBusy;
+pub use chronon_core::{
+    ChildActor, ChildPolicy, OnBusy, OnChildFailure, OnParentRetry, ParentWaits,
+};
 
 /// Represents the current lifecycle state of a Chronon job in the UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +48,10 @@ pub struct ScriptParam {
     pub default: Option<String>,
     /// Whether the caller must supply a value for this parameter.
     pub required: bool,
+    /// Run value a `#[bind]` parameter is bound to (signature `bind` key), such as
+    /// `child.index`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bind: Option<String>,
 }
 
 /// Script registry entry shown in the scripts page.
@@ -140,6 +146,12 @@ pub struct Job {
     /// the reader can't see who owns it.
     #[serde(default)]
     pub owner_team: String,
+    /// The job whose runs spawn this one's, for a job a parent spawns.
+    #[serde(default)]
+    pub parent_job_id: Option<String>,
+    /// How this job's children behave, for a job a parent spawns.
+    #[serde(default)]
+    pub child_policy: Option<ChildPolicy>,
 }
 
 /// Which jobs the jobs list shows, and in what order (`?show=` on the Jobs page).
@@ -364,6 +376,24 @@ pub struct RunDetail {
     pub retry_caption: String,
     /// True when the viewer may start the job again (Run again).
     pub can_run: bool,
+    /// Which child of which parent run this is, for a run a parent spawned.
+    #[serde(default)]
+    pub child_of: Option<crate::ChildOf>,
+    /// Who the run acts as, such as `The parent's actor (Chronon admins)`.
+    #[serde(default)]
+    pub runs_as: String,
+    /// Each parameter with the run value it came from, for a child run.
+    #[serde(default)]
+    pub param_rows: Vec<crate::ParamRow>,
+    /// The run's values as dotted names and text, for a child run.
+    #[serde(default)]
+    pub run_values: Vec<(String, String)>,
+    /// What the run published with `set_output`.
+    #[serde(default)]
+    pub outputs: Vec<(String, String)>,
+    /// True when another job names this run's job as its parent, so the run can spawn a set.
+    #[serde(default)]
+    pub is_parent: bool,
 }
 
 /// What the Run now dialog needs to say before it runs a job.
@@ -556,6 +586,12 @@ pub struct UpdateJobRequest {
     /// New When all slots are busy choice, or `None` to leave it unchanged.
     #[serde(default)]
     pub on_busy: Option<OnBusy>,
+    /// New parent job for a job a parent spawns, or `None` to leave it unchanged.
+    #[serde(default)]
+    pub parent_job_id: Option<String>,
+    /// New child rules for a job a parent spawns, or `None` to leave them unchanged.
+    #[serde(default)]
+    pub child_policy: Option<ChildPolicy>,
 }
 
 /// Result of saving a job configuration change.
@@ -590,6 +626,8 @@ pub enum CreateJobScheduleType {
     RunOnce,
     /// No automatic schedule; the job only runs when triggered manually.
     Manual,
+    /// Runs only when a run of the parent job spawns it.
+    Child,
 }
 
 /// Payload used to create a new job.
@@ -626,6 +664,12 @@ pub struct CreateJobRequest {
     /// Gauge group to make an owner of the new job; `None` means only the creator.
     #[serde(default)]
     pub owned_by: Option<String>,
+    /// Parent job, required when `schedule_type` is [`CreateJobScheduleType::Child`].
+    #[serde(default)]
+    pub parent_job_id: Option<String>,
+    /// How the children behave; used with [`CreateJobScheduleType::Child`].
+    #[serde(default)]
+    pub child_policy: Option<ChildPolicy>,
 }
 
 fn default_params() -> serde_json::Value {
