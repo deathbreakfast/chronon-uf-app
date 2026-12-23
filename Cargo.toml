@@ -150,10 +150,10 @@ uf-valence-backend-mem = { git = "https://github.com/unified-field-dev/valence",
 uf-valence-backend-sqlite = { git = "https://github.com/unified-field-dev/valence", branch = "main" }
 uf-valence-backend-sql = { git = "https://github.com/unified-field-dev/valence", branch = "main" }
 uf-valence-schema-dsl = { git = "https://github.com/unified-field-dev/valence", branch = "main" }
-chronon-core = { git = "https://github.com/deathbreakfast/chronon", branch = "agent/cj-app-shards" }
-chronon-executor = { git = "https://github.com/deathbreakfast/chronon", branch = "agent/cj-app-shards" }
-chronon-scheduler = { git = "https://github.com/deathbreakfast/chronon", branch = "agent/cj-app-shards" }
-chronon-telemetry = { git = "https://github.com/deathbreakfast/chronon", branch = "agent/cj-app-shards" }
+chronon-core = { git = "https://github.com/deathbreakfast/chronon", branch = "feat/usability-pass-one" }
+chronon-executor = { git = "https://github.com/deathbreakfast/chronon", branch = "feat/usability-pass-one" }
+chronon-scheduler = { git = "https://github.com/deathbreakfast/chronon", branch = "feat/usability-pass-one" }
+chronon-telemetry = { git = "https://github.com/deathbreakfast/chronon", branch = "feat/usability-pass-one" }
 orbital-paging = { git = "https://github.com/unified-field-dev/orbital", branch = "main" }
 orbital-data = { git = "https://github.com/unified-field-dev/orbital", branch = "main" }
 orbital-ui = { git = "https://github.com/unified-field-dev/orbital", branch = "main" }
@@ -190,16 +190,16 @@ uf-product-macros = { git = "https://github.com/deathbreakfast/unified-field-pro
 uf-search-core = { git = "https://github.com/deathbreakfast/unified-field-product", branch = "main" }
 
 # Script descriptions and sharded jobs are on the deathbreakfast chronon fork ahead of
-# unified-field-dev; agent/cj-app-shards adds ShardSetSummary and cursor fields to chronon-core.
-# Point back at main once that merges, and drop these once it lands on unified-field-dev.
+# unified-field-dev (ShardSetSummary and cursor fields in chronon-core). Drop these once
+# feat/usability-pass-one lands on unified-field-dev.
 [patch."https://github.com/unified-field-dev/chronon"]
-chronon-core = { git = "https://github.com/deathbreakfast/chronon", branch = "agent/cj-app-shards" }
-chronon-executor = { git = "https://github.com/deathbreakfast/chronon", branch = "agent/cj-app-shards" }
-chronon-scheduler = { git = "https://github.com/deathbreakfast/chronon", branch = "agent/cj-app-shards" }
-chronon-telemetry = { git = "https://github.com/deathbreakfast/chronon", branch = "agent/cj-app-shards" }
+chronon-core = { git = "https://github.com/deathbreakfast/chronon", branch = "feat/usability-pass-one" }
+chronon-executor = { git = "https://github.com/deathbreakfast/chronon", branch = "feat/usability-pass-one" }
+chronon-scheduler = { git = "https://github.com/deathbreakfast/chronon", branch = "feat/usability-pass-one" }
+chronon-telemetry = { git = "https://github.com/deathbreakfast/chronon", branch = "feat/usability-pass-one" }
 
 # Runs at once and sharded jobs are on the deathbreakfast chronon-coordinator fork ahead of
-# unified-field-dev; agent/cj-app-shards adds the shard-set and cursor-field trait methods.
-# Point back at main once that merges, and drop this once it lands on unified-field-dev.
+# unified-field-dev (the shard-set and cursor-field trait methods). Drop this once
+# feat/usability-pass-one lands on unified-field-dev.
 [patch."https://github.com/unified-field-dev/chronon-coordinator"]
-chronon-coordinator = { git = "https://github.com/deathbreakfast/chronon-coordinator", branch = "agent/cj-app-shards" }
+chronon-coordinator = { git = "https://github.com/deathbreakfast/chronon-coordinator", branch = "feat/usability-pass-one" }
