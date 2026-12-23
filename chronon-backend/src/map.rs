@@ -32,6 +32,7 @@ pub fn backend_job_to_job(j: CoreJob) -> Job {
         }
         _ => (None, None),
     };
+    let sharding = j.sharding().ok().flatten();
     Job {
         id: j.job_id,
         name: j.job_name,
@@ -65,6 +66,7 @@ pub fn backend_job_to_job(j: CoreJob) -> Job {
         owner_team: String::new(),
         parent_job_id,
         child_policy,
+        sharding,
     }
 }
 

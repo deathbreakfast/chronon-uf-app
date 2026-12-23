@@ -207,7 +207,7 @@ pub async fn create_job(
     backend
         .upsert_job_with_valence(&valence, job)
         .await
-        .map_err(|e| ServerFnError::new(format!("Failed to create job: {}", e)))?;
+        .map_err(|e| super::helpers::save_error("Failed to create job", &e))?;
     Ok(created_id)
 }
 
@@ -350,6 +350,7 @@ pub async fn set_job_paused(
             on_busy: None,
             parent_job_id: None,
             child_policy: None,
+            sharding: None,
         })
     })
     .await

@@ -68,6 +68,16 @@ export type SeedFixtures = {
   reindex_failed_run_id: string;
   /** Last attempt of that failed child. */
   reindex_failed_child_run_id: string;
+  /** Media's backfill-photo-hashes: four shards done, two running. */
+  shard_job_id: string;
+  shard_run_id: string;
+  /** backfill-photo-sizes, the same shape, for Pause then Resume. */
+  shard_toggle_run_id: string;
+  /** backfill-photo-exif: paused after shard 46 failed all four attempts. */
+  shard_failed_run_id: string;
+  shard_failed_shard_run_id: string;
+  /** backfill-photo-tags: its shards can't be read. */
+  shard_broken_run_id: string;
 };
 
 /** All Chronon Help inventory keys — seed as seen so non-tour specs stay quiet. */

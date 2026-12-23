@@ -30,6 +30,8 @@ pub enum ChrononScheduleError {
     MissingParent,
     /// A job can't be its own parent.
     OwnParent,
+    /// Shard settings the form should have refused (no cursor field, rows out of range).
+    Sharding(String),
 }
 
 impl std::fmt::Display for ChrononScheduleError {
@@ -49,6 +51,7 @@ impl std::fmt::Display for ChrononScheduleError {
             Self::Id(err) => write!(f, "{err}"),
             Self::MissingParent => write!(f, "Choose the parent job that spawns this one"),
             Self::OwnParent => write!(f, "A job can't be its own parent"),
+            Self::Sharding(detail) => write!(f, "{detail}"),
         }
     }
 }
@@ -253,10 +256,33 @@ pub fn build_create_job_model(
         "max_delay_ms": 60000_u64
     });
     job.pool = stored_pool(payload.pool.as_deref());
+    if let Some(sharding) = &payload.sharding {
+        check_sharding(sharding)?;
+        job.set_sharding(sharding);
+        // Shards always queue for a slot.
+        job.on_busy = chronon_core::OnBusy::Queue;
+    }
     job.updated_at = chrono::Utc::now();
 
     apply_create_schedule(&mut job, payload)?;
     Ok(job)
+}
+
+/// Refuse shard settings the form would have caught: no cursor field, or rows per shard
+/// outside 1..=[`crate::MAX_ROWS_PER_SHARD`].
+fn check_sharding(sharding: &chronon_core::Sharding) -> Result<(), ChrononScheduleError> {
+    if sharding.cursor.field.trim().is_empty() {
+        return Err(ChrononScheduleError::Sharding(
+            "Choose a cursor field.".to_string(),
+        ));
+    }
+    if !(1..=crate::MAX_ROWS_PER_SHARD).contains(&sharding.rows_per_shard) {
+        return Err(ChrononScheduleError::Sharding(format!(
+            "Rows per shard must be from 1 to {}.",
+            crate::group_thousands(i64::from(crate::MAX_ROWS_PER_SHARD))
+        )));
+    }
+    Ok(())
 }
 
 /// Trimmed pool for `Job.pool`; blank stores as `None` (the default pool).
@@ -309,6 +335,13 @@ pub fn apply_update_payload_to_job(
         }
         if let Some(policy) = &payload.child_policy {
             updated_job.set_child_policy(policy);
+        }
+    }
+    if let Some(sharding) = &payload.sharding {
+        if updated_job.sharding_json.is_some() {
+            check_sharding(sharding)?;
+            updated_job.set_sharding(sharding);
+            updated_job.on_busy = chronon_core::OnBusy::Queue;
         }
     }
 

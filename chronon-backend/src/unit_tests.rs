@@ -32,6 +32,7 @@ fn sample_job(name: &str, script: &str, status: JobStatus) -> Job {
         owner_team: String::new(),
         parent_job_id: None,
         child_policy: None,
+        sharding: None,
         on_busy: crate::OnBusy::Skip,
         always_queues: false,
     }
@@ -309,6 +310,7 @@ fn build_create_job_model_manual_defaults_happy_path() {
         owned_by: None,
         parent_job_id: None,
         child_policy: None,
+        sharding: None,
     };
     let job = build_create_job_model(&payload, "sig-hash".into()).expect("build");
     assert_eq!(job.job_name, "nightly-cleanup");
@@ -335,6 +337,7 @@ fn build_create_job_model_rejects_empty_job_name_sad() {
         owned_by: None,
         parent_job_id: None,
         child_policy: None,
+        sharding: None,
     };
     let err = build_create_job_model(&payload, "sig".into()).expect_err("blank name");
     assert!(matches!(err, ChrononScheduleError::Id(_)));
@@ -359,6 +362,7 @@ fn build_create_job_model_rejects_empty_cron_sad() {
         owned_by: None,
         parent_job_id: None,
         child_policy: None,
+        sharding: None,
     };
     let err = build_create_job_model(&payload, "sig".into()).expect_err("empty cron");
     assert!(matches!(err, ChrononScheduleError::MissingCron));
@@ -620,6 +624,7 @@ fn apply_update_payload_to_job_normalizes_null_params_happy_path() {
         on_busy: None,
         parent_job_id: None,
         child_policy: None,
+        sharding: None,
     };
     let updated = apply_update_payload_to_job(existing, &payload).expect("update");
     assert_eq!(updated.job_name, "new-name");
@@ -643,6 +648,7 @@ fn apply_update_payload_to_job_counts_revision_up_happy_path() {
         on_busy: None,
         parent_job_id: None,
         child_policy: None,
+        sharding: None,
     };
     let updated = apply_update_payload_to_job(existing, &payload).expect("update");
     assert_eq!(updated.current_revision, 4);
@@ -661,6 +667,7 @@ fn update_payload(concurrency: Option<u32>, on_busy: Option<OnBusy>) -> UpdateJo
         on_busy,
         parent_job_id: None,
         child_policy: None,
+        sharding: None,
     }
 }
 
@@ -718,6 +725,7 @@ fn build_create_job_model_stores_on_busy_happy_path() {
         owned_by: None,
         parent_job_id: None,
         child_policy: None,
+        sharding: None,
     };
     let job = build_create_job_model(&payload, "sig".into()).expect("build");
     assert_eq!(job.concurrency, 3);
@@ -925,6 +933,7 @@ fn build_create_job_model_stores_pool_happy_path() {
         owned_by: None,
         parent_job_id: None,
         child_policy: None,
+        sharding: None,
     };
     let job = build_create_job_model(&payload, "sig".into()).expect("build");
     assert_eq!(job.pool.as_deref(), Some("chronon-mve-a"));
@@ -950,6 +959,7 @@ fn apply_update_payload_blank_pool_resets_to_default_sad() {
         on_busy: None,
         parent_job_id: None,
         child_policy: None,
+        sharding: None,
     };
     let updated = apply_update_payload_to_job(existing, &payload).expect("update");
     assert_eq!(updated.pool, None);
@@ -972,6 +982,7 @@ fn apply_update_payload_omitted_pool_keeps_stored_happy_path() {
         on_busy: None,
         parent_job_id: None,
         child_policy: None,
+        sharding: None,
     };
     let updated = apply_update_payload_to_job(existing, &payload).expect("update");
     assert_eq!(updated.pool.as_deref(), Some("chronon-mve-a"));

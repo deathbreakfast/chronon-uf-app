@@ -37,6 +37,7 @@ fn sample_job(name: &str, script: &str, status: JobStatus) -> Job {
         owner_team: String::new(),
         parent_job_id: None,
         child_policy: None,
+        sharding: None,
         on_busy: chronon_backend::OnBusy::Skip,
         always_queues: false,
     }

@@ -581,7 +581,7 @@ dependencies = [
 [[package]]
 name = "chronon-coordinator"
 version = "0.1.0"
-source = "git+https://github.com/deathbreakfast/chronon-coordinator?branch=feat%2Fusability-pass-one#1dc9d84d43d8a2e159e1dcaae1bcb89740c9509b"
+source = "git+https://github.com/deathbreakfast/chronon-coordinator?branch=feat%2Fusability-pass-one#02b8ae95427626d7bd80d586b6b3049ec8688c66"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -610,7 +610,7 @@ dependencies = [
 [[package]]
 name = "chronon-core"
 version = "0.1.4"
-source = "git+https://github.com/deathbreakfast/chronon?branch=feat%2Fusability-pass-one#e68ebea4b17d540d66c79e2c019121a5c0b5697a"
+source = "git+https://github.com/deathbreakfast/chronon?branch=feat%2Fusability-pass-one#2a014d0de24dd85d921a7f649759d7a32d082a57"
 dependencies = [
  "async-trait",
  "chrono",
@@ -624,7 +624,7 @@ dependencies = [
 [[package]]
 name = "chronon-executor"
 version = "0.1.4"
-source = "git+https://github.com/deathbreakfast/chronon?branch=feat%2Fusability-pass-one#e68ebea4b17d540d66c79e2c019121a5c0b5697a"
+source = "git+https://github.com/deathbreakfast/chronon?branch=feat%2Fusability-pass-one#2a014d0de24dd85d921a7f649759d7a32d082a57"
 dependencies = [
  "chrono",
  "chronon-core",
@@ -639,7 +639,7 @@ dependencies = [
 [[package]]
 name = "chronon-scheduler"
 version = "0.1.4"
-source = "git+https://github.com/deathbreakfast/chronon?branch=feat%2Fusability-pass-one#e68ebea4b17d540d66c79e2c019121a5c0b5697a"
+source = "git+https://github.com/deathbreakfast/chronon?branch=feat%2Fusability-pass-one#2a014d0de24dd85d921a7f649759d7a32d082a57"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -657,7 +657,7 @@ dependencies = [
 [[package]]
 name = "chronon-telemetry"
 version = "0.1.4"
-source = "git+https://github.com/deathbreakfast/chronon?branch=feat%2Fusability-pass-one#e68ebea4b17d540d66c79e2c019121a5c0b5697a"
+source = "git+https://github.com/deathbreakfast/chronon?branch=feat%2Fusability-pass-one#2a014d0de24dd85d921a7f649759d7a32d082a57"
 dependencies = [
  "parking_lot",
  "tracing",

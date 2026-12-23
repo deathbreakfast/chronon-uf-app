@@ -339,6 +339,7 @@ mod tests {
             owner_team: String::new(),
             parent_job_id: None,
             child_policy: None,
+            sharding: None,
             on_busy: crate::OnBusy::Skip,
             always_queues: false,
         }

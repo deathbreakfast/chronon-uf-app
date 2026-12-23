@@ -146,6 +146,7 @@
 //!     owned_by: None,
 //!     parent_job_id: None,
 //!     child_policy: None,
+//!     sharding: None,
 //! }).await?;
 //!
 //! update_job(
@@ -157,6 +158,7 @@
 //!         params: serde_json::json!({}),
 //!         enabled: false,
 //!         pool: None,
+//!         sharding: None,
 //!     },
 //! ).await?;
 //! ```

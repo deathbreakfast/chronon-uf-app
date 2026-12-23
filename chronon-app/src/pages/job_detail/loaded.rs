@@ -177,6 +177,11 @@ pub(super) fn JobDetailLoaded(
         bindings: RwSignal::new(crate::components::Bindings::new()),
         drawer_open: RwSignal::new(false),
         active_param: RwSignal::new(None),
+        sharding: {
+            let values = crate::pages::job_create::components::ShardingValues::new();
+            values.reset(initial.sharding.as_ref());
+            values
+        },
     };
     let script_params = Memo::new(move |_| {
         let script_name = job_sig.with(|j| j.script_name.clone());

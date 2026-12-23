@@ -23,7 +23,7 @@ use crate::server::{
 };
 use components::{
     ActionsSection, AdvancedOptionsSection, BasicInfoSection, OwnedBySection, ParametersSection,
-    RunOnceFields, ScheduleSection,
+    RunOnceFields, ScheduleSection, ShardingCard, ShardingValues,
 };
 use form_state::{
     collect_param_values, errors_summary, run_once_instant, seed_param_signals, FieldErrors,
@@ -114,6 +114,7 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
     // Advanced options (use String for input binding)
     let show_advanced = RwSignal::new(false);
     let concurrency = ConcurrencyValues::new(1, OnBusy::Skip);
+    let sharding = ShardingValues::new();
     let timeout_seconds = RwSignal::new(String::from("300"));
     let owned_by = RwSignal::new(String::new());
     let max_retries = RwSignal::new(String::from("3"));
@@ -239,6 +240,10 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
             // The error already sits on the field, and Create is off until it's fixed.
             return;
         };
+        if sharding.blocked() {
+            // Same: each shard error sits on its field.
+            return;
+        }
         if !found.is_empty() {
             return;
         }
@@ -268,6 +273,7 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
             owned_by: Some(owned_by.get()).filter(|g| !g.is_empty()),
             parent_job_id: bound_on.then(|| child.parent.get()),
             child_policy: bound_on.then(|| child.policy()),
+            sharding: sharding.value(),
         };
 
         leptos::task::spawn_local_scoped(async move {
@@ -279,14 +285,16 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                     );
                 }),
                 Err(err) => {
+                    let text = err.to_string();
                     // A run value Chronon refuses goes back on its parameter's field.
-                    if let Some((param, message)) =
-                        TemplateFieldError::parse_server_text(&err.to_string())
-                    {
+                    if let Some((param, message)) = TemplateFieldError::parse_server_text(&text) {
                         param_errors.update(|e| {
                             e.insert(param.clone(), message.clone());
                         });
                         errors.set(vec![(format!("param:{param}"), message)]);
+                    } else if let Some(message) = chronon_backend::parse_cursor_error(&text) {
+                        // A cursor field Chronon refused goes on the Cursor field.
+                        sharding.save_error.set(Some(message));
                     } else {
                         create_error.set(Some(crate::errors::friendly_error(&err)));
                     }
@@ -372,8 +380,18 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                     />
                     </div>
 
+                    <div id="chronon-job-create-sharding">
+                    <ShardingCard
+                        values=sharding
+                        runs_at_once=Signal::derive(move || concurrency.parsed().unwrap_or(1))
+                    />
+                    </div>
+
                     <div id="chronon-job-create-concurrency">
-                    <ConcurrencyFields values=concurrency always_queues=false />
+                    <ConcurrencyFields
+                        values=concurrency
+                        always_queues=Signal::derive(move || sharding.enabled.get())
+                    />
                     </div>
 
                     <div id="chronon-job-create-owned-by">
@@ -394,7 +412,9 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                         on_create=on_create
                         create_loading=create_loading
                         blocked=Signal::derive(move || {
-                            concurrency.parsed().is_err() || (is_child.get() && child.no_parents())
+                            concurrency.parsed().is_err()
+                                || sharding.blocked()
+                                || (is_child.get() && child.no_parents())
                         })
                     />
                     <RunValuesDrawer

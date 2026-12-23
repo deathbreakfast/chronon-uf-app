@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub use chronon_core::{
-    ChildActor, ChildPolicy, OnBusy, OnChildFailure, OnParentRetry, ParentWaits,
+    ChildActor, ChildPolicy, OnBusy, OnChildFailure, OnParentRetry, ParentWaits, Sharding,
 };
 
 /// Represents the current lifecycle state of a Chronon job in the UI.
@@ -152,6 +152,9 @@ pub struct Job {
     /// How this job's children behave, for a job a parent spawns.
     #[serde(default)]
     pub child_policy: Option<ChildPolicy>,
+    /// How a sharded job walks its cursor; `None` for a job that isn't sharded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharding: Option<Sharding>,
 }
 
 /// Which jobs the jobs list shows, and in what order (`?show=` on the Jobs page).
@@ -394,6 +397,13 @@ pub struct RunDetail {
     /// True when another job names this run's job as its parent, so the run can spawn a set.
     #[serde(default)]
     pub is_parent: bool,
+    /// The shard's range and resume point, when this run is one shard of a sharded run.
+    #[serde(default)]
+    pub shard: Option<crate::shards::ShardRunFacts>,
+    /// True when this run is a sharded job's run: it hands out shards instead of running the
+    /// script, and its page shows their progress.
+    #[serde(default)]
+    pub sharded: bool,
 }
 
 /// What the Run now dialog needs to say before it runs a job.
@@ -592,6 +602,10 @@ pub struct UpdateJobRequest {
     /// New child rules for a job a parent spawns, or `None` to leave them unchanged.
     #[serde(default)]
     pub child_policy: Option<ChildPolicy>,
+    /// New shard settings for a sharded job, or `None` to leave them unchanged. Ignored for a
+    /// job that isn't sharded.
+    #[serde(default)]
+    pub sharding: Option<Sharding>,
 }
 
 /// Result of saving a job configuration change.
@@ -670,6 +684,9 @@ pub struct CreateJobRequest {
     /// How the children behave; used with [`CreateJobScheduleType::Child`].
     #[serde(default)]
     pub child_policy: Option<ChildPolicy>,
+    /// Shard settings when the job walks a cursor in shards; `None` for a plain job.
+    #[serde(default)]
+    pub sharding: Option<Sharding>,
 }
 
 fn default_params() -> serde_json::Value {

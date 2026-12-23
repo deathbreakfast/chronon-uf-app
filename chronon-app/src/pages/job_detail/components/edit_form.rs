@@ -7,7 +7,7 @@ use turf::inline_style_sheet_values;
 use crate::components::{
     ChildFields, ConcurrencyFields, JobPoolSelect, ParamBindingFields, RunValuesDrawer,
 };
-use crate::pages::job_create::components::TypedParamFields;
+use crate::pages::job_create::components::{ShardingCard, TypedParamFields};
 use crate::server::ScriptParam;
 
 use super::super::actions::JobDetailFormState;
@@ -95,6 +95,13 @@ pub fn JobEditForm(
                     <JobPoolSelect pool=form.pool testid="job-edit-pool" />
                 </Field>
                 {params_view}
+                <Show when=move || ctx.job.with(|j| j.sharding.is_some())>
+                    <ShardingCard
+                        values=form.sharding
+                        runs_at_once=Signal::derive(move || form.concurrency.parsed().unwrap_or(1))
+                        show_switch=false
+                    />
+                </Show>
                 <ConcurrencyFields
                     values=form.concurrency
                     always_queues=Signal::derive(move || ctx.job.with(|j| j.always_queues))
@@ -105,7 +112,9 @@ pub fn JobEditForm(
                         <Button
                             appearance=ButtonAppearance::Primary
                             disabled=Signal::derive(move || {
-                                save_loading.get() || form.concurrency.parsed().is_err()
+                                save_loading.get()
+                                    || form.concurrency.parsed().is_err()
+                                    || form.sharding.blocked()
                             })
                             on_click=Callback::new(move |e| on_save.run(e))
                         >

@@ -86,6 +86,7 @@ pub fn ScheduleDialog(
             on_busy: None,
             parent_job_id: None,
             child_policy: None,
+            sharding: None,
         };
         saving.set(true);
         error.set(None);

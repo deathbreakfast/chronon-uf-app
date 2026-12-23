@@ -4,6 +4,7 @@ mod children_card;
 mod content;
 mod run_info_grid;
 mod run_logs_display;
+mod shard_progress;
 mod skeleton;
 
 pub use attempts::RunAttemptsCard;
@@ -20,6 +21,7 @@ use crate::live::{
 };
 use crate::server::get_run_detail;
 use skeleton::RunDetailPageSkeleton;
+use uf_product::access::AccessDenied;
 
 /// Run detail page.
 /// What the run page shows; the body remounts only when this changes.
@@ -36,6 +38,8 @@ pub fn ChrononRunDetailPage() -> impl IntoView {
     let run_id = move || params.get().get("run_id").unwrap_or_default();
 
     let live = chronon_job_run_subscription();
+    // A sharded run's Shards card reloads on any run event of its job.
+    provide_context(live);
     let run_res = Resource::new(run_id, |id| async move { get_run_detail(id).await });
 
     let job_id_for_live = Memo::new(move |_| {
@@ -91,14 +95,25 @@ pub fn ChrononRunDetailPage() -> impl IntoView {
                             </EmptyState>
                         </div>
                     }.into_any(),
-                    Shown::Failed => {
-                        let error = run_res
-                            .get_untracked()
-                            .and_then(Result::err)
-                            .map(|e| crate::errors::friendly_error(&e))
-                            .unwrap_or_else(|| crate::errors::FriendlyError::new("Couldn't load this run", "Try again in a moment."));
-                        view! { <crate::errors::ErrorBar error=error /> }.into_any()
-                    }
+                    Shown::Failed => run_res.get_untracked().and_then(Result::err).map_or_else(
+                        || view! {
+                            <crate::errors::ErrorBar error=crate::errors::FriendlyError::new("Couldn't load this run", "Try again in a moment.") />
+                        }.into_any(),
+                        |err| match crate::permissions::denied_resource(&err.to_string()) {
+                            Some((resource, action)) => view! {
+                                <div data-testid="chronon-run-denied">
+                                    <AccessDenied
+                                        resource=resource
+                                        action=action
+                                        purpose="see this run, its shards and its output"
+                                    />
+                                </div>
+                            }.into_any(),
+                            None => view! {
+                                <crate::errors::ErrorBar error=crate::errors::friendly_error(&err) />
+                            }.into_any(),
+                        },
+                    ),
                 })}
             </Transition>
         </ContentContainer>

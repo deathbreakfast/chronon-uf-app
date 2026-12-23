@@ -25,6 +25,11 @@ use valence::{
     RouterValenceFactoryConfig, Valence, ValenceFactory, MEM_ENGINE_ID, SQLITE_ENGINE_ID,
 };
 
+#[path = "e2e_shards.rs"]
+mod e2e_shards;
+
+use e2e_shards::{seed_sharded_run, SeededShards, LAB_CURSORS};
+
 struct E2eState {
     local: Arc<LocalBackend>,
     router: Arc<DatabaseRouter>,
@@ -85,6 +90,16 @@ pub struct FixtureIds {
     pub reindex_failed_run_id: String,
     /// Last attempt of that failed child.
     pub reindex_failed_child_run_id: String,
+    /// Media's backfill, four shards done and two running.
+    pub shard_job_id: String,
+    pub shard_run_id: String,
+    /// The same shape, for Pause then Resume.
+    pub shard_toggle_run_id: String,
+    /// Paused after shard 46 failed all its attempts.
+    pub shard_failed_run_id: String,
+    pub shard_failed_shard_run_id: String,
+    /// A sharded run whose shards can't be read.
+    pub shard_broken_run_id: String,
 }
 
 /// Jobs the resource-access specs change, one per story so lanes never share one.
@@ -142,6 +157,14 @@ pub const E2E_RERUN_JOB_NAME: &str = "e2e-cache-purge";
 pub const E2E_BUSY_JOB_NAME: &str = "e2e-full-export";
 /// Full job set to queue; its queued run waits for a slot.
 pub const E2E_QUEUE_FULL_JOB_NAME: &str = "e2e-full-reindex";
+/// Media's photo backfill, walking `Photo.id` in shards.
+pub const E2E_SHARD_JOB_NAME: &str = "backfill-photo-hashes";
+/// A second backfill the Pause and Resume spec flips.
+pub const E2E_SHARD_TOGGLE_JOB_NAME: &str = "backfill-photo-sizes";
+/// A backfill that paused after a shard failed.
+pub const E2E_SHARD_FAILED_JOB_NAME: &str = "backfill-photo-exif";
+/// A backfill whose shards can't be read.
+pub const E2E_SHARD_BROKEN_JOB_NAME: &str = "backfill-photo-tags";
 
 /// While set, the lab coordinator fails every run read, as a coordinator that stopped
 /// answering would; list pages show their load error with Try again.
@@ -232,6 +255,8 @@ struct LocalBackend {
     runs: Mutex<Vec<Run>>,
     child_sets: Mutex<Vec<ChildSet>>,
     revisions: Mutex<Vec<(String, JobRevision)>>,
+    /// Shard sets of sharded runs, beside the runs that point at them.
+    shard_sets: Mutex<Vec<chronon_core::ShardSet>>,
     /// Rebuilds a run's stored actor into its own Valence when the run starts, as the host's
     /// Chronon context factory does.
     actor_factory: OnceLock<RouterValenceFactory>,
@@ -380,11 +405,13 @@ impl ChrononCoordinatorBackend for LocalBackend {
 
     async fn upsert_job(&self, job: Job) -> ChrononResult<()> {
         validate_external_job_actor_json(&job.actor_json)?;
+        LAB_CURSORS.validate(&job)?;
         self.store_job(job);
         Ok(())
     }
 
     async fn upsert_job_with_valence(&self, valence: &Valence, mut job: Job) -> ChrononResult<()> {
+        LAB_CURSORS.validate(&job)?;
         snapshot_job_actor_from_valence(&mut job, valence)?;
         if self.get_job(&job.job_id).await.is_none() {
             job.current_revision = job.current_revision.max(1);
@@ -493,6 +520,7 @@ impl ChrononCoordinatorBackend for LocalBackend {
         // Like the Chronon store: the owner stays, the revision is the one the caller
         // counted up (`apply_update_payload_to_job`), and history records a revision,
         // with who saved it, only when that number changed.
+        LAB_CURSORS.validate(&updated)?;
         let mut updated = updated;
         let existing = self.get_job(job_id).await;
         if let Some(existing) = &existing {
@@ -561,6 +589,36 @@ impl ChrononCoordinatorBackend for LocalBackend {
             self.start_run(&run_id).await;
         }
         Ok(run_id)
+    }
+
+    async fn get_shard_set(
+        &self,
+        run_id: &str,
+    ) -> ChrononResult<Option<chronon_core::ShardSetSummary>> {
+        coordinator_down()?;
+        self.lab_get_shard_set(run_id)
+    }
+
+    async fn list_shard_runs(
+        &self,
+        set_id: &str,
+        after: Option<&chronon_core::RunKey>,
+        limit: usize,
+    ) -> ChrononResult<Vec<Run>> {
+        coordinator_down()?;
+        self.lab_list_shard_runs(set_id, after, limit)
+    }
+
+    async fn pause_set(&self, set_id: &str) -> ChrononResult<()> {
+        self.lab_set_paused(set_id, true)
+    }
+
+    async fn resume_set(&self, set_id: &str) -> ChrononResult<()> {
+        self.lab_set_paused(set_id, false)
+    }
+
+    async fn list_cursor_fields(&self) -> ChrononResult<Vec<chronon_core::CursorFieldInfo>> {
+        LAB_CURSORS.describe().await
     }
 }
 
@@ -855,6 +913,30 @@ async fn bootstrap_chronon_fixtures(
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;
 
+    let shards =
+        seed_sharded_run(local, valence, E2E_SHARD_JOB_NAME, SeededShards::InProgress).await?;
+    let toggle = seed_sharded_run(
+        local,
+        valence,
+        E2E_SHARD_TOGGLE_JOB_NAME,
+        SeededShards::InProgress,
+    )
+    .await?;
+    let failed = seed_sharded_run(
+        local,
+        valence,
+        E2E_SHARD_FAILED_JOB_NAME,
+        SeededShards::FailedAndPaused,
+    )
+    .await?;
+    let broken = seed_sharded_run(
+        local,
+        valence,
+        E2E_SHARD_BROKEN_JOB_NAME,
+        SeededShards::Broken,
+    )
+    .await?;
+
     let mut thumbnails = Job::new(E2E_THUMBNAILS_JOB_NAME, E2E_THUMBNAILS_SCRIPT_NAME);
     thumbnails.schedule_kind = ScheduleKind::Cron;
     thumbnails.cron_expr = Some("0 2 * * *".into());
@@ -894,6 +976,12 @@ async fn bootstrap_chronon_fixtures(
         busy_job_name: E2E_BUSY_JOB_NAME.into(),
         queue_full_job_id,
         queue_full_job_name: E2E_QUEUE_FULL_JOB_NAME.into(),
+        shard_job_id: shards.job_id,
+        shard_run_id: shards.run_id,
+        shard_toggle_run_id: toggle.run_id,
+        shard_failed_run_id: failed.run_id,
+        shard_failed_shard_run_id: failed.failed_shard_run_id,
+        shard_broken_run_id: broken.run_id,
         reindex_job_name: E2E_REINDEX_JOB_NAME.into(),
         reindex_part_job_name: E2E_REINDEX_PART_JOB_NAME.into(),
         ..reindex

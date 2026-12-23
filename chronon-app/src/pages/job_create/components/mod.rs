@@ -7,6 +7,7 @@ pub mod form_section_card;
 pub mod owned_by;
 pub mod parameters;
 pub mod schedule;
+pub mod sharding;
 
 pub use actions::ActionsSection;
 pub use advanced_options::AdvancedOptionsSection;
@@ -15,3 +16,4 @@ pub use form_section_card::FormSectionCard;
 pub use owned_by::OwnedBySection;
 pub use parameters::{typed_param_control, ParametersSection, TypedParamFields};
 pub use schedule::{RunOnceFields, ScheduleSection};
+pub use sharding::{ShardingCard, ShardingValues};

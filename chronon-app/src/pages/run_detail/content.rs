@@ -1,16 +1,19 @@
 use leptos::prelude::*;
 use orbital::components::{
-    Breadcrumb, BreadcrumbButton, BreadcrumbDivider, BreadcrumbItem, SpacingSize, Title3,
+    Breadcrumb, BreadcrumbButton, BreadcrumbDivider, BreadcrumbItem, Caption1, SpacingSize, Title3,
 };
 use orbital::primitives::{Button, ButtonAppearance, Flex, FlexAlign, FlexJustify, FlexWrap, Link};
 
-use crate::components::RunStatusBadge;
 use crate::pages::job_detail::{RunNowDialog, RunNowDialogInput, RunStarted, RunStartedNotice};
 use crate::server::{run_job_now, RunDetail, RunStatus};
 
 use super::child_params::{ChildParamsCard, OutputsCard};
 use super::children_card::ChildrenSection;
 use super::run_info_grid::lowercase_first;
+use super::shard_progress::{
+    use_shard_set, ShardProgressCard, ShardRunCard, ShardSetActions, ShardSetCaption,
+    ShardStatusBadge,
+};
 use super::{RunAttemptsCard, RunInfoGrid, RunLogsDisplay};
 
 /// Loaded run detail body — values derived from `run_res` so refetch updates in place.
@@ -34,6 +37,14 @@ pub fn RunDetailContent(
 
     let child_of = first.as_ref().and_then(|d| d.child_of.clone());
     let is_child = child_of.is_some();
+    let is_parent = Signal::derive(move || detail.get().is_some_and(|d| d.is_parent));
+    let shard = first.as_ref().and_then(|d| d.shard.clone());
+    let shards = use_shard_set(
+        first.as_ref().map(|d| d.run.id.clone()).unwrap_or_default(),
+        job_id.clone(),
+        first.as_ref().is_some_and(|d| d.sharded),
+    );
+
     let title = Memo::new(move |_| {
         detail
             .get()
@@ -44,7 +55,6 @@ pub fn RunDetailContent(
             })
             .unwrap_or_default()
     });
-    let is_parent = Signal::derive(move || detail.get().is_some_and(|d| d.is_parent));
     let status = Memo::new(move |_| detail.get().map(|d| d.run.status));
     let can_run = Memo::new(move |_| detail.get().is_some_and(|d| d.can_run));
     let root_run_id =
@@ -83,6 +93,24 @@ pub fn RunDetailContent(
         }
     });
     let job_href = chronon_backend::chronon_job_path(&job_id);
+    // A shard run: its sharded run in the breadcrumb, its range under the title, its card.
+    let shard_crumb = shard.clone().map(|s| {
+        view! {
+            <BreadcrumbItem>
+                <Link href=chronon_backend::chronon_run_path(&s.parent_run_id)>{s.parent_title}</Link>
+            </BreadcrumbItem>
+            <BreadcrumbDivider />
+        }
+    });
+    let short_title = shard.as_ref().map(|s| s.short_title.clone());
+    let shard_caption = shard.as_ref().map(|s| {
+        let caption = s.caption.clone();
+        view! { <div data-testid="shard-run-caption"><Caption1>{caption}</Caption1></div> }
+    });
+    let shard_card = shard.map(|facts| {
+        let run_id = first.as_ref().map(|d| d.run.id.clone()).unwrap_or_default();
+        view! { <ShardRunCard facts=facts run_id=run_id /> }
+    });
 
     // Run this child again: one more run of the child job with the values this child got.
     // It runs outside the settled set.
@@ -153,8 +181,11 @@ pub fn RunDetailContent(
                     <BreadcrumbDivider />
                     {breadcrumb}
                     <BreadcrumbDivider />
+                    {shard_crumb}
                     <BreadcrumbItem>
-                        <BreadcrumbButton current=true>{move || title.get()}</BreadcrumbButton>
+                        <BreadcrumbButton current=true>{
+                            move || short_title.clone().unwrap_or_else(|| title.get())
+                        }</BreadcrumbButton>
                     </BreadcrumbItem>
                 </Breadcrumb>
             </div>
@@ -163,10 +194,16 @@ pub fn RunDetailContent(
 
             <div id="chronon-run-detail-header">
                 <Flex justify=FlexJustify::SpaceBetween align=FlexAlign::Center wrap=FlexWrap::Wrap>
-                    <Flex align=FlexAlign::Center gap=SpacingSize::Size120.flex_gap()>
-                        <div data-testid="chronon-run-title"><Title3>{move || title.get()}</Title3></div>
-                        {move || status.get().map(|s| view! { <RunStatusBadge status=s /> })}
+                    <Flex vertical=true gap=SpacingSize::Size40.flex_gap()>
+                        <Flex align=FlexAlign::Center gap=SpacingSize::Size120.flex_gap()>
+                            <div data-testid="chronon-run-title"><Title3>{move || title.get()}</Title3></div>
+                            <ShardStatusBadge state=shards status=status />
+                        </Flex>
+                        <ShardSetCaption state=shards />
+                        {shard_caption}
                     </Flex>
+                    <Flex align=FlexAlign::Center gap=SpacingSize::Size120.flex_gap()>
+                    <ShardSetActions state=shards status=status />
                     <Show when=move || can_run_child_again.get() fallback=|| ()>
                         <div data-testid="run-child-again-button">
                             <Button
@@ -189,6 +226,7 @@ pub fn RunDetailContent(
                             </Button>
                         </div>
                     </Show>
+                    </Flex>
                 </Flex>
             </div>
             {spawned_line.map(|line| view! {
@@ -201,6 +239,8 @@ pub fn RunDetailContent(
                 {move || detail.get().map(|d| view! { <RunInfoGrid detail=d /> })}
             </div>
 
+            {shard_card}
+            <ShardProgressCard state=shards />
             {child_params}
 
             <ChildrenSection

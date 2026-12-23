@@ -107,6 +107,7 @@
 //!     on_busy: chronon_backend::OnBusy::Skip,
 //!     timeout_seconds: 60,
 //!     max_retries: 0,
+//!     sharding: None,
 //! };
 //! let mut new_job = build_create_job_model(&payload, "sig-hash".into())?;
 //! apply_create_schedule(&mut new_job, &payload)?;
@@ -139,6 +140,7 @@
 //!     owned_by: None,
 //!     parent_job_id: None,
 //!     child_policy: None,
+//!     sharding: None,
 //! };
 //! assert!(matches!(
 //!     build_create_job_model(&payload, "sig".into()),
@@ -258,6 +260,7 @@
 //!     owner_team: String::new(),
 //!     parent_job_id: None,
 //!     child_policy: None,
+//!     sharding: None,
 //!     on_busy: chronon_backend::OnBusy::Skip,
 //!     always_queues: false,
 //! };
@@ -293,6 +296,7 @@ mod pools;
 mod revision;
 mod runs;
 mod schedule;
+mod shards;
 mod types;
 mod validate;
 
@@ -311,6 +315,7 @@ pub use children::{
     param_rows, run_value_rows, summarize_child_set, ChildFilter, ChildOf, ChildRunRow,
     ChildSetSummary, ParamRow, ThenLine,
 };
+pub use chronon_core::{Cursor, CursorOrder, OnShardFailure};
 pub use dashboard::{
     align_run_bucket, attention_from, coming_up_from, dashboard_stats_from_jobs_and_runs,
     day_time_label, run_bucket_granularity, run_stats_series_from_runs, scheduler_tick,
@@ -354,12 +359,20 @@ pub use schedule::{
     schedule_text_for_job, validate_cron, ChrononScheduleError, FieldError, PauseInfo,
     ScheduleField, SchedulePreview, CHILD_SCHEDULE_TEXT, MANUAL_SCHEDULE_TEXT, MAX_RUNS_AT_ONCE,
 };
+pub use shards::{
+    cursor_error_text, cursor_field_option, cursor_line, cursor_value_text, estimate_shards,
+    fold_shard_runs, group_thousands, not_indexed_text, on_shard_failure_from_key,
+    on_shard_failure_key, on_shard_failure_label, parse_checkpoint_every, parse_cursor_error,
+    parse_rows_per_shard, shard_estimate_text, shard_run_facts, shard_set_view, shard_title,
+    shard_values_of, CursorFieldOption, FailedShardNotice, ShardRow, ShardRunFacts, ShardSetView,
+    CURSOR_ERROR_PREFIX, MAX_ROWS_PER_SHARD,
+};
 pub use types::{
     Attention, AttentionItem, AttentionKind, ChildActor, ChildPolicy, ComingUpRun,
     CreateJobRequest, CreateJobScheduleType, DashboardChartPoint, DashboardChartSeries,
     DashboardStats, DayResult, Job, JobRevision, JobStatus, JobWeek, JobWeekDay, JobsShow,
     LastRunFailure, OnBusy, OnChildFailure, OnParentRetry, ParentWaits, RecentRun, Run, RunAttempt,
-    RunDetail, RunNowFacts, RunStatus, RunSummary, Script, ScriptParam, StartedBy,
+    RunDetail, RunNowFacts, RunStatus, RunSummary, Script, ScriptParam, Sharding, StartedBy,
     UpdateJobOutcome, UpdateJobRequest, JOBS_PAGE_SIZE, JOB_RUNS_PAGE_SIZE, RUNS_PAGE_SIZE,
     SCRIPTS_PAGE_SIZE,
 };

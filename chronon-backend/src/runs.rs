@@ -66,13 +66,14 @@ pub fn is_schedule_fire_time(job: &CoreJob, at: DateTime<Utc>) -> bool {
     }
 }
 
+/// A run in a shard or child set has its set's run as `parent_run_id`; that link isn't a retry.
 const fn is_retry(run: &CoreRun) -> bool {
-    run.attempt > 1 || run.parent_run_id.is_some()
+    run.attempt > 1 || (run.parent_run_id.is_some() && run.child_set_id.is_none())
 }
 
 /// Decides who or what started one attempt.
 ///
-/// A retry (attempt above 1, or a `parent_run_id`) is [`StartedBy::Retry`] of `root_run_id`.
+/// A retry (attempt above 1, or a `parent_run_id` outside a set) is [`StartedBy::Retry`] of `root_run_id`.
 /// A System or null actor is the schedule. A person's actor on a fire time of the job's
 /// schedule is the schedule too, because scheduled runs of a job a person created carry that
 /// person's actor. Any other run is that person's Run now, labelled with their display name
@@ -120,7 +121,8 @@ pub fn run_now_user_ids(runs: &[CoreRun]) -> Vec<String> {
 
 /// Groups attempts into runs: each first attempt with the retries that followed it.
 ///
-/// A retry joins its `root_run_id`'s group, else its `parent_run_id`'s group, else the newest
+/// A retry joins its `root_run_id`'s group, else (outside a set) its `parent_run_id`'s group,
+/// else the newest
 /// earlier group of the same job whose last attempt is the one before it and failed. Groups
 /// come back newest first.
 #[must_use]
@@ -350,6 +352,9 @@ pub fn waiting_for_slot(queued: bool, active: usize, limit: u32) -> bool {
 
 /// Folds attempts into runs-table rows, newest first. Jobs resolve names and schedules;
 /// `names` maps user ids to display names for Started by.
+///
+/// Shard runs are left out: each sharded run shows once, and its shards are listed on its
+/// page.
 #[must_use]
 pub fn fold_runs<S: BuildHasher>(
     runs: &[CoreRun],
@@ -357,7 +362,12 @@ pub fn fold_runs<S: BuildHasher>(
     names: &HashMap<String, String, S>,
 ) -> Vec<RunSummary> {
     let by_id: HashMap<&str, &CoreJob> = jobs.iter().map(|j| (j.job_id.as_str(), j)).collect();
-    group_runs(runs)
+    let runs: Vec<CoreRun> = runs
+        .iter()
+        .filter(|r| r.child_set_id.is_none() || crate::shards::shard_values_of(r).is_none())
+        .cloned()
+        .collect();
+    group_runs(&runs)
         .iter()
         .filter_map(|group| {
             let job = group
