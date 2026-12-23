@@ -377,7 +377,15 @@ async fn check_child_settings(
         .get_job(&parent_id)
         .await
         .ok_or_else(|| ServerFnError::new("The parent job is gone. Choose another."))?;
-    require_job(&parent, "View").await?;
+    // Children run as the parent run's actor by default, so naming a parent changes what its
+    // runs do: it takes Edit on the parent, and a Platform System job can't be one (as with
+    // run_job_now).
+    if chronon_coordinator::validate_external_job_actor_json(&parent.actor_json).is_err() {
+        return Err(ServerFnError::new(
+            "A Platform System job can't be a parent job. Choose another.",
+        ));
+    }
+    require_job(&parent, "Edit").await?;
     if let Some(then_id) = job.child_policy().then {
         let then = backend
             .get_job(&then_id)

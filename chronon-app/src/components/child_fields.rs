@@ -215,7 +215,7 @@ pub fn ChildFields(
             <div data-testid="no-parent-warning">
                 <MessageBar intent=MessageBarIntent::Warning>
                     <MessageBarBody>
-                        "A parent is a job whose script spawns children. Create the parent job first, then come back."
+                        "A parent is a job whose script spawns children, and you need Edit on it. Create the parent job first, or ask its owner for Edit, then come back."
                     </MessageBarBody>
                 </MessageBar>
             </div>

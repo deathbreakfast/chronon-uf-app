@@ -10,7 +10,7 @@ use orbital_paging::{Page, PageRequest};
 use super::{ChildFilter, ChildRunRow, ChildSetSummary, ParentJobOption};
 
 #[cfg(feature = "ssr")]
-use super::access::require_job;
+use super::access::can_on;
 #[cfg(feature = "ssr")]
 use super::ssr_utils::require_session;
 #[cfg(feature = "ssr")]
@@ -83,6 +83,15 @@ async fn then_for(
     (Some(then_job), run)
 }
 
+/// `job`, with its name swapped for `label` when the reader can't view it.
+#[cfg(feature = "ssr")]
+async fn named_if_viewable(mut job: CoreJob, label: &str) -> CoreJob {
+    if !can_on(&job, "View").await {
+        job.job_name = label.to_string();
+    }
+    job
+}
+
 /// The child sets a parent run spawned, each counted for the Children card, oldest first.
 ///
 /// Needs View on the parent run's job. A run that spawned nothing has no sets.
@@ -106,10 +115,21 @@ pub async fn list_child_sets(
     super::runs::require_run_view(backend, &run).await?;
     let mut out = Vec::new();
     for set in child_sets_of(backend, &run_id).await? {
-        let child_job = backend.get_job(&set.child_job_id).await;
+        let child_job = match backend.get_job(&set.child_job_id).await {
+            Some(job) => Some(named_if_viewable(job, "Child job").await),
+            None => None,
+        };
         let runs = set_runs(backend, &set.set_id).await?;
         let rows = chronon_backend::fold_set_runs(&runs, set.count, child_job.as_ref());
-        let (then_job, then_run) = then_for(backend, child_job.as_ref(), &run_id).await;
+        let (then_job, then_run) = match then_for(backend, child_job.as_ref(), &run_id).await {
+            // A Then job the reader can't view keeps its run's status to itself.
+            (Some(job), run) if can_on(&job, "View").await => (Some(job), run),
+            (Some(mut job), _) => {
+                job.job_name = "Then job".to_string();
+                (Some(job), None)
+            }
+            (None, _) => (None, None),
+        };
         out.push(chronon_backend::summarize_child_set(
             &set,
             &rows,
@@ -187,7 +207,11 @@ pub async fn parent_job_options(
     jobs.sort_by(|a, b| a.job_name.cmp(&b.job_name));
     let mut out = Vec::new();
     for job in jobs {
-        if require_job(&job, "View").await.is_err() {
+        // Children run as the parent run's actor by default, so only a job the reader may
+        // edit, and not a Platform System job, can be a parent.
+        if chronon_coordinator::validate_external_job_actor_json(&job.actor_json).is_err()
+            || !can_on(&job, "Edit").await
+        {
             continue;
         }
         let last_run = newest_top_run(backend, &job.job_id).await;
@@ -242,7 +266,10 @@ pub(super) async fn schedule_text_with_parent(
 ) -> String {
     if let ScheduleKind::Child { parent_job_id } = &job.schedule_kind {
         if let Some(parent) = backend.get_job(parent_job_id).await {
-            return chronon_backend::child_schedule_text(&parent.job_name);
+            if can_on(&parent, "View").await {
+                return chronon_backend::child_schedule_text(&parent.job_name);
+            }
+            return chronon_backend::CHILD_SCHEDULE_TEXT.to_string();
         }
     }
     chronon_backend::schedule_text_for_job(job)
@@ -274,8 +301,12 @@ pub(super) async fn fill_child_detail(
         .get_run(parent_run_id)
         .await
         .map_err(|e| ServerFnError::new(format!("Failed to get run: {}", e)))?;
+    // The parent's job name and run title show only to a reader who can view that job.
     let parent_job = match parent.as_ref().and_then(|p| p.job_id.as_deref()) {
-        Some(id) => backend.get_job(id).await,
+        Some(id) => match backend.get_job(id).await {
+            Some(job) if can_on(&job, "View").await => Some(job),
+            _ => None,
+        },
         None => None,
     };
     let (number, mut count) = chronon_backend::child_place(run).unwrap_or((1, 1));
@@ -297,10 +328,13 @@ pub(super) async fn fill_child_detail(
             .as_ref()
             .map_or_else(|| "Parent job".to_string(), |j| j.job_name.clone()),
         parent_run_id: parent_run_id.to_string(),
-        parent_run_title: parent.as_ref().map_or_else(
-            || "Parent run".to_string(),
-            |p| chronon_backend::run_title(p.started_at.unwrap_or(p.scheduled_for), now),
-        ),
+        parent_run_title: parent
+            .as_ref()
+            .filter(|_| parent_job.is_some())
+            .map_or_else(
+                || "Parent run".to_string(),
+                |p| chronon_backend::run_title(p.started_at.unwrap_or(p.scheduled_for), now),
+            ),
         number,
         count,
         set_id: set_id.to_string(),
