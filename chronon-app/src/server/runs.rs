@@ -97,6 +97,10 @@ async fn summaries_page(
     request: PageRequest,
 ) -> Result<Page<RunSummary>, ServerFnError> {
     let mut runs = scan_runs(backend, job_id).await?;
+    if job_id.is_none() {
+        // Children show on their parent run's Children card, not one row each here.
+        runs.retain(|r| r.child_set_id.is_none());
+    }
     let jobs = backend.list_jobs().await;
     keep_viewable_runs(&mut runs, &viewable_job_ids(&jobs).await);
     let names = people_names(ctx, &runs).await?;
