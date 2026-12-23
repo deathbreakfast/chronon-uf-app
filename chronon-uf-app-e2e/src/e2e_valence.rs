@@ -956,7 +956,7 @@ fn child_run(
 }
 
 /// A parent job, its child job, a parent run whose 50 children are partway through, and a
-/// finished parent run whose child 2 of 3 failed after four attempts.
+/// finished parent run, two days ago, whose child 2 of 3 failed after four attempts.
 async fn seed_child_sets(local: &LocalBackend, valence: &Valence) -> anyhow::Result<FixtureIds> {
     let coordinator: &dyn ChrononCoordinatorBackend = local;
     let mut parent = Job::new(E2E_REINDEX_JOB_NAME, E2E_SCRIPT_NAME);
@@ -1019,8 +1019,9 @@ async fn seed_child_sets(local: &LocalBackend, valence: &Valence) -> anyhow::Res
     local.store_run(running);
     local.child_sets.lock().expect("child sets lock").push(set);
 
-    // Finished parent: child 2 of 3 failed on all four attempts.
-    let at = Utc::now() - chrono::Duration::hours(2);
+    // Finished parent: child 2 of 3 failed on all four attempts. Two days back, so the Runs
+    // list's last 24 hours keep the purge job's run as the only retried one.
+    let at = Utc::now() - chrono::Duration::days(2);
     let mut failed = Run::new(E2E_SCRIPT_NAME, at);
     failed.job_id = Some(parent_id.clone());
     failed.status = RunStatus::Failed;
