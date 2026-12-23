@@ -35,6 +35,7 @@ fn sample_job(name: &str, script: &str, status: JobStatus) -> Job {
         retry_base_delay_ms: 0,
         yours: false,
         owner_team: String::new(),
+        sharding: None,
         on_busy: chronon_backend::OnBusy::Skip,
         always_queues: false,
     }

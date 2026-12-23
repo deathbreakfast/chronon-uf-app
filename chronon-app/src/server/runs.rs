@@ -340,8 +340,12 @@ pub async fn get_run_detail(
         None => false,
     };
     let now = chrono::Utc::now();
+    let shard = shard_facts(backend, &run, job.as_ref(), now).await;
     let detail = RunDetail {
-        title: chronon_backend::run_title(run.started_at.unwrap_or(run.scheduled_for), now),
+        title: shard.as_ref().map_or_else(
+            || chronon_backend::run_title(run.started_at.unwrap_or(run.scheduled_for), now),
+            |s| s.title.clone(),
+        ),
         root_run_id: root.run_id.clone(),
         started_by,
         started_by_label,
@@ -352,6 +356,8 @@ pub async fn get_run_detail(
         pool: chronon_backend::effective_job_pool(run.pool_id.as_deref()).to_string(),
         retry_caption: chronon_backend::retry_caption(job.as_ref()),
         can_run,
+        sharded: shard.is_none() && job.as_ref().is_some_and(|j| j.sharding_json.is_some()),
+        shard,
         run: model_run_to_app_run(
             run.clone(),
             job.as_ref()
@@ -359,6 +365,33 @@ pub async fn get_run_detail(
         ),
     };
     Ok(Some(detail))
+}
+
+/// A shard run's range, resume point and attempts, with its sharded run's title for the
+/// breadcrumb. `None` for a run that isn't a shard. A set that can't be read leaves the
+/// checkpoint out rather than failing the page.
+#[cfg(feature = "ssr")]
+async fn shard_facts(
+    backend: &dyn ChrononCoordinatorBackend,
+    run: &chronon_coordinator::models::Run,
+    job: Option<&chronon_coordinator::models::Job>,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Option<chronon_backend::ShardRunFacts> {
+    chronon_backend::shard_values_of(run)?;
+    let summary = backend.get_shard_set(&run.run_id).await.ok().flatten();
+    let parent_title = match run.parent_run_id.as_deref() {
+        Some(parent_id) => backend
+            .get_run(parent_id)
+            .await
+            .ok()
+            .flatten()
+            .map(|p| chronon_backend::run_title(p.started_at.unwrap_or(p.scheduled_for), now))
+            .unwrap_or_default(),
+        None => String::new(),
+    };
+    let allowed = job.map_or(1, |j| j.retry_policy().max_attempts.saturating_add(1));
+    let job_name = job.map_or(run.script_name.as_str(), |j| j.job_name.as_str());
+    chronon_backend::shard_run_facts(run, summary.as_ref(), allowed, job_name, parent_title)
 }
 
 /// What the Run now dialog says before it runs: script, pool, timeout, retries, the script's

@@ -26,6 +26,8 @@ pub enum ChrononScheduleError {
     InvalidRunOnce,
     /// Job or script name failed [`ChrononIdError`] validation.
     Id(ChrononIdError),
+    /// Shard settings the form should have refused (no cursor field, rows out of range).
+    Sharding(String),
 }
 
 impl std::fmt::Display for ChrononScheduleError {
@@ -43,6 +45,7 @@ impl std::fmt::Display for ChrononScheduleError {
                 "Invalid run-once datetime. Use ISO 8601 (e.g. 2026-01-25T03:00:00Z)"
             ),
             Self::Id(err) => write!(f, "{err}"),
+            Self::Sharding(detail) => write!(f, "{detail}"),
         }
     }
 }
@@ -228,10 +231,33 @@ pub fn build_create_job_model(
         "max_delay_ms": 60000_u64
     });
     job.pool = stored_pool(payload.pool.as_deref());
+    if let Some(sharding) = &payload.sharding {
+        check_sharding(sharding)?;
+        job.set_sharding(sharding);
+        // Shards always queue for a slot.
+        job.on_busy = chronon_core::OnBusy::Queue;
+    }
     job.updated_at = chrono::Utc::now();
 
     apply_create_schedule(&mut job, payload)?;
     Ok(job)
+}
+
+/// Refuse shard settings the form would have caught: no cursor field, or rows per shard
+/// outside 1..=[`crate::MAX_ROWS_PER_SHARD`].
+fn check_sharding(sharding: &chronon_core::Sharding) -> Result<(), ChrononScheduleError> {
+    if sharding.cursor.field.trim().is_empty() {
+        return Err(ChrononScheduleError::Sharding(
+            "Choose a cursor field.".to_string(),
+        ));
+    }
+    if !(1..=crate::MAX_ROWS_PER_SHARD).contains(&sharding.rows_per_shard) {
+        return Err(ChrononScheduleError::Sharding(format!(
+            "Rows per shard must be from 1 to {}.",
+            crate::group_thousands(i64::from(crate::MAX_ROWS_PER_SHARD))
+        )));
+    }
+    Ok(())
 }
 
 /// Trimmed pool for `Job.pool`; blank stores as `None` (the default pool).
@@ -268,6 +294,13 @@ pub fn apply_update_payload_to_job(
     }
     if let Some(on_busy) = payload.on_busy {
         updated_job.on_busy = on_busy;
+    }
+    if let Some(sharding) = &payload.sharding {
+        if updated_job.sharding_json.is_some() {
+            check_sharding(sharding)?;
+            updated_job.set_sharding(sharding);
+            updated_job.on_busy = chronon_core::OnBusy::Queue;
+        }
     }
 
     recompute_next_run_for_cron(cron_expr_for_recompute.as_deref(), &mut updated_job)?;

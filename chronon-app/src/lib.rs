@@ -144,6 +144,7 @@
 //!     max_retries: 0,
 //!     pool: None,
 //!     owned_by: None,
+//!     sharding: None,
 //! }).await?;
 //!
 //! update_job(
@@ -155,6 +156,7 @@
 //!         params: serde_json::json!({}),
 //!         enabled: false,
 //!         pool: None,
+//!         sharding: None,
 //!     },
 //! ).await?;
 //! ```

@@ -20,7 +20,7 @@ use crate::server::{
 };
 use components::{
     ActionsSection, AdvancedOptionsSection, BasicInfoSection, OwnedBySection, ParametersSection,
-    RunOnceFields, ScheduleSection,
+    RunOnceFields, ScheduleSection, ShardingCard, ShardingValues,
 };
 use form_state::{
     build_create_params_by_field, collect_param_values, errors_summary, run_once_instant,
@@ -84,6 +84,7 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
     // Advanced options (use String for input binding)
     let show_advanced = RwSignal::new(false);
     let concurrency = ConcurrencyValues::new(1, OnBusy::Skip);
+    let sharding = ShardingValues::new();
     let timeout_seconds = RwSignal::new(String::from("300"));
     let owned_by = RwSignal::new(String::new());
     let max_retries = RwSignal::new(String::from("3"));
@@ -195,6 +196,10 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
             // The error already sits on the field, and Create is off until it's fixed.
             return;
         };
+        if sharding.blocked() {
+            // Same: each shard error sits on its field.
+            return;
+        }
         if !found.is_empty() {
             return;
         }
@@ -221,6 +226,7 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
             max_retries: max_retries.get().parse::<u32>().unwrap_or(3),
             pool: Some(pool.get()),
             owned_by: Some(owned_by.get()).filter(|g| !g.is_empty()),
+            sharding: sharding.value(),
         };
 
         leptos::task::spawn_local_scoped(async move {
@@ -231,7 +237,11 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                         NavigateOptions::default(),
                     );
                 }),
-                Err(err) => create_error.set(Some(crate::errors::friendly_error(&err))),
+                Err(err) => match chronon_backend::parse_cursor_error(&err.to_string()) {
+                    // A cursor field Chronon refused goes on the Cursor field.
+                    Some(message) => sharding.save_error.set(Some(message)),
+                    None => create_error.set(Some(crate::errors::friendly_error(&err))),
+                },
             }
             create_loading.set(false);
         });
@@ -307,8 +317,18 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                     />
                     </div>
 
+                    <div id="chronon-job-create-sharding">
+                    <ShardingCard
+                        values=sharding
+                        runs_at_once=Signal::derive(move || concurrency.parsed().unwrap_or(1))
+                    />
+                    </div>
+
                     <div id="chronon-job-create-concurrency">
-                    <ConcurrencyFields values=concurrency always_queues=false />
+                    <ConcurrencyFields
+                        values=concurrency
+                        always_queues=Signal::derive(move || sharding.enabled.get())
+                    />
                     </div>
 
                     <div id="chronon-job-create-owned-by">
@@ -328,7 +348,9 @@ pub fn ChrononJobCreatePage() -> impl IntoView {
                         on_cancel=on_cancel
                         on_create=on_create
                         create_loading=create_loading
-                        blocked=Signal::derive(move || concurrency.parsed().is_err())
+                        blocked=Signal::derive(move || {
+                            concurrency.parsed().is_err() || sharding.blocked()
+                        })
                     />
                     {move || create_error.get().map(|e| view! { <crate::errors::ErrorBar error=e /> })}
                 </Flex>

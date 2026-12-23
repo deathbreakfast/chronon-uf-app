@@ -49,8 +49,20 @@ pub(super) async fn persist_updated_job_config(
     backend
         .update_job_config_with_valence(v, actual_job_id, updated_job)
         .await
-        .map_err(|e| ServerFnError::new(format!("Failed to update job: {}", e)))?;
+        .map_err(|e| save_error("Failed to update job", &e))?;
     Ok(())
+}
+
+/// A failed save as the forms read it: a cursor field Chronon refused becomes
+/// [`chronon_backend::cursor_error_text`], so the form can put it on the Cursor field.
+#[cfg(feature = "ssr")]
+pub(super) fn save_error(what: &str, err: &chronon_coordinator::ChrononError) -> ServerFnError {
+    match err {
+        chronon_coordinator::ChrononError::Cursor { field, reason, .. } => {
+            ServerFnError::new(chronon_backend::cursor_error_text(field, reason))
+        }
+        other => ServerFnError::new(format!("{what}: {other}")),
+    }
 }
 
 /// Display names for the `User` actors in `actors`, keyed by

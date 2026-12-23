@@ -26,6 +26,7 @@ pub fn backend_job_to_job(j: CoreJob) -> Job {
     let always_queues =
         matches!(j.schedule_kind, ScheduleKind::Child { .. }) || j.sharding_json.is_some();
     let on_busy = j.on_busy;
+    let sharding = j.sharding().ok().flatten();
     Job {
         id: j.job_id,
         name: j.job_name,
@@ -57,6 +58,7 @@ pub fn backend_job_to_job(j: CoreJob) -> Job {
         retry_base_delay_ms,
         yours: false,
         owner_team: String::new(),
+        sharding,
     }
 }
 

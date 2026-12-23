@@ -170,6 +170,11 @@ pub(super) fn JobDetailLoaded(
             initial.concurrency.max(1),
             initial.on_busy,
         ),
+        sharding: {
+            let values = crate::pages::job_create::components::ShardingValues::new();
+            values.reset(initial.sharding.as_ref());
+            values
+        },
     };
     let script_params = Memo::new(move |_| {
         let script_name = job_sig.with(|j| j.script_name.clone());

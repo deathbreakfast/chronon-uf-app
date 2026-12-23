@@ -56,6 +56,16 @@ export type SeedFixtures = {
   /** Runs one at a time, set to queue, with a run going and one waiting for a slot. */
   queue_full_job_id: string;
   queue_full_job_name: string;
+  /** Media's backfill-photo-hashes: four shards done, two running. */
+  shard_job_id: string;
+  shard_run_id: string;
+  /** backfill-photo-sizes, the same shape, for Pause then Resume. */
+  shard_toggle_run_id: string;
+  /** backfill-photo-exif: paused after shard 46 failed all four attempts. */
+  shard_failed_run_id: string;
+  shard_failed_shard_run_id: string;
+  /** backfill-photo-tags: its shards can't be read. */
+  shard_broken_run_id: string;
 };
 
 /** All Chronon Help inventory keys — seed as seen so non-tour specs stay quiet. */
