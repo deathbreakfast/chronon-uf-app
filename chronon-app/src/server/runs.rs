@@ -374,7 +374,10 @@ pub async fn get_run_detail(
         outputs: Vec::new(),
         is_parent: false,
     };
-    super::children::fill_child_detail(backend, &run, job.as_ref(), &mut detail).await?;
+    // A shard run sits in a set too, but its page is the shard's, not a child's.
+    if detail.shard.is_none() {
+        super::children::fill_child_detail(backend, &run, job.as_ref(), &mut detail).await?;
+    }
     Ok(Some(detail))
 }
 
