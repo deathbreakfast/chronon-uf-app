@@ -370,3 +370,46 @@ fn create_refuses_blank_cursor_field_sad() {
     let err = crate::build_create_job_model(&payload, "sig".into()).expect_err("blank");
     assert!(matches!(err, crate::ChrononScheduleError::Sharding(_)));
 }
+
+#[test]
+fn runs_table_shows_a_sharded_run_once_without_its_shards() {
+    let mut parent = CoreRun::new(
+        "backfill_photo_hashes",
+        Utc.with_ymd_and_hms(2026, 11, 24, 8, 0, 0).unwrap(),
+    );
+    parent.run_id = "parent".into();
+    parent.job_id = Some("job-backfill".into());
+    parent.status = CoreRunStatus::Running;
+    let mut retried = shard_run("s2-retry", 2, 2, CoreRunStatus::Success);
+    retried.root_run_id = Some("s2".into());
+    let runs = vec![
+        parent,
+        shard_run("s0", 0, 1, CoreRunStatus::Success),
+        shard_run("s2", 2, 1, CoreRunStatus::Failed),
+        retried,
+    ];
+    let rows = crate::fold_runs(
+        &runs,
+        &[backfill_job()],
+        &std::collections::HashMap::<String, String>::new(),
+    );
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].root_run_id, "parent");
+    assert_eq!(rows[0].attempts, 1);
+}
+
+#[test]
+fn a_shard_run_is_not_a_retry_of_its_parent() {
+    let run = shard_run("s0", 0, 1, CoreRunStatus::Success);
+    let group = crate::find_run_group(std::slice::from_ref(&run), "s0").unwrap();
+    assert_eq!(group.len(), 1);
+    assert!(!matches!(
+        crate::started_by(
+            &run,
+            "parent",
+            Some(&backfill_job()),
+            &std::collections::HashMap::<String, String>::new()
+        ),
+        crate::types::StartedBy::Retry { .. }
+    ));
+}
