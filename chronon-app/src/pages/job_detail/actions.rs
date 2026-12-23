@@ -5,9 +5,11 @@ use leptos::prelude::*;
 use leptos::task::spawn_local_scoped;
 
 use crate::components::ConcurrencyValues;
+use crate::pages::job_create::components::ShardingValues;
 use crate::pages::job_create::form_state::{build_create_params_by_field, collect_param_values};
 use crate::server::{
-    run_job_now, update_job, JobStatus, OnBusy, ScriptParam, UpdateJobOutcome, UpdateJobRequest,
+    run_job_now, update_job, JobStatus, OnBusy, ScriptParam, Sharding, UpdateJobOutcome,
+    UpdateJobRequest,
 };
 
 use super::loaded::JobPageCtx;
@@ -19,6 +21,7 @@ pub(super) struct JobDetailFormState {
     pub params: RwSignal<HashMap<String, RwSignal<String>>>,
     pub param_errors: RwSignal<HashMap<String, String>>,
     pub concurrency: ConcurrencyValues,
+    pub sharding: ShardingValues,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -32,6 +35,7 @@ struct UpdateFormValues {
     expected_revision: u32,
     concurrency: u32,
     on_busy: OnBusy,
+    sharding: Option<Sharding>,
 }
 
 fn build_update_payload_from_values(values: UpdateFormValues) -> UpdateJobRequest {
@@ -45,6 +49,7 @@ fn build_update_payload_from_values(values: UpdateFormValues) -> UpdateJobReques
         expected_revision: Some(values.expected_revision),
         concurrency: Some(values.concurrency),
         on_busy: Some(values.on_busy),
+        sharding: values.sharding,
     }
 }
 
@@ -118,6 +123,7 @@ pub(super) fn make_edit_callback(
         form.params.set(seed_params());
         form.param_errors.set(HashMap::new());
         form.concurrency.reset(job.concurrency.max(1), job.on_busy);
+        form.sharding.reset(job.sharding.as_ref());
         ctx.is_editing.set(true);
     })
 }
@@ -138,6 +144,9 @@ pub(super) fn make_save_callback(
         let Ok(concurrency) = form.concurrency.parsed() else {
             return;
         };
+        if form.sharding.blocked() {
+            return;
+        }
         let values = collect_param_values(&form.params.get());
         let params = match build_create_params_by_field(&script_params.get(), &values) {
             Ok(params) => {
@@ -164,6 +173,7 @@ pub(super) fn make_save_callback(
             expected_revision: job.revision,
             concurrency,
             on_busy: form.concurrency.on_busy_value(),
+            sharding: form.sharding.value(),
         });
         save_loading.set(true);
         spawn_local_scoped(async move {
@@ -177,7 +187,10 @@ pub(super) fn make_save_callback(
                 Ok(conflict @ UpdateJobOutcome::Conflict { .. }) => {
                     save_error.set(crate::errors::stale_revision(&conflict));
                 }
-                Err(e) => save_error.set(Some(crate::errors::friendly_job_error(&e, &job))),
+                Err(e) => match chronon_backend::parse_cursor_error(&e.to_string()) {
+                    Some(message) => form.sharding.save_error.set(Some(message)),
+                    None => save_error.set(Some(crate::errors::friendly_job_error(&e, &job))),
+                },
             }
             save_loading.set(false);
         });
@@ -210,6 +223,7 @@ mod tests {
             expected_revision: 3,
             concurrency: 5,
             on_busy: crate::server::OnBusy::Queue,
+            sharding: None,
         });
 
         assert_eq!(payload.job_name, "job-a");

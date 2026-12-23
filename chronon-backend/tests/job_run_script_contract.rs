@@ -39,6 +39,7 @@ fn sample_job(name: &str, script: &str, status: JobStatus) -> Job {
         retry_base_delay_ms: 0,
         yours: false,
         owner_team: String::new(),
+        sharding: None,
         on_busy: chronon_backend::OnBusy::Skip,
         always_queues: false,
     }
@@ -193,6 +194,7 @@ fn create_job_manual_schedule_happy_path() {
         max_retries: 1,
         pool: None,
         owned_by: None,
+        sharding: None,
     };
     let job = build_create_job_model(&payload, "sig".into()).expect("create");
     let ui = backend_job_to_job(job);
@@ -218,6 +220,7 @@ fn create_job_run_once_schedule_happy_path() {
         max_retries: 0,
         pool: None,
         owned_by: None,
+        sharding: None,
     };
     let job = build_create_job_model(&payload, "sig".into()).expect("create");
     assert!(job.run_once_at.is_some());
@@ -240,6 +243,7 @@ fn create_job_empty_run_once_sad() {
         max_retries: 0,
         pool: None,
         owned_by: None,
+        sharding: None,
     };
     let err = build_create_job_model(&payload, "sig".into()).expect_err("empty run-once");
     assert!(matches!(

@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub use chronon_core::OnBusy;
+pub use chronon_core::{OnBusy, Sharding};
 
 /// Represents the current lifecycle state of a Chronon job in the UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,6 +140,9 @@ pub struct Job {
     /// the reader can't see who owns it.
     #[serde(default)]
     pub owner_team: String,
+    /// How a sharded job walks its cursor; `None` for a job that isn't sharded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharding: Option<Sharding>,
 }
 
 /// Which jobs the jobs list shows, and in what order (`?show=` on the Jobs page).
@@ -364,6 +367,13 @@ pub struct RunDetail {
     pub retry_caption: String,
     /// True when the viewer may start the job again (Run again).
     pub can_run: bool,
+    /// The shard's range and resume point, when this run is one shard of a sharded run.
+    #[serde(default)]
+    pub shard: Option<crate::shards::ShardRunFacts>,
+    /// True when this run is a sharded job's run: it hands out shards instead of running the
+    /// script, and its page shows their progress.
+    #[serde(default)]
+    pub sharded: bool,
 }
 
 /// What the Run now dialog needs to say before it runs a job.
@@ -556,6 +566,10 @@ pub struct UpdateJobRequest {
     /// New When all slots are busy choice, or `None` to leave it unchanged.
     #[serde(default)]
     pub on_busy: Option<OnBusy>,
+    /// New shard settings for a sharded job, or `None` to leave them unchanged. Ignored for a
+    /// job that isn't sharded.
+    #[serde(default)]
+    pub sharding: Option<Sharding>,
 }
 
 /// Result of saving a job configuration change.
@@ -626,6 +640,9 @@ pub struct CreateJobRequest {
     /// Gauge group to make an owner of the new job; `None` means only the creator.
     #[serde(default)]
     pub owned_by: Option<String>,
+    /// Shard settings when the job walks a cursor in shards; `None` for a plain job.
+    #[serde(default)]
+    pub sharding: Option<Sharding>,
 }
 
 fn default_params() -> serde_json::Value {

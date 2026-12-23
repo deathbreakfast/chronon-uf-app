@@ -572,7 +572,7 @@ dependencies = [
 [[package]]
 name = "chronon-coordinator"
 version = "0.1.0"
-source = "git+https://github.com/deathbreakfast/chronon-coordinator?branch=main#527df3ae52e3dc70db67fc7a81d274e5877e96fe"
+source = "git+https://github.com/deathbreakfast/chronon-coordinator?branch=agent%2Fcj-app-shards#fbe5d245d416fb12ac2367381c143cc8200754a7"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -601,7 +601,7 @@ dependencies = [
 [[package]]
 name = "chronon-core"
 version = "0.1.4"
-source = "git+https://github.com/deathbreakfast/chronon?branch=main#a6a837e8597423fa4bddfa807eb6540fda23078d"
+source = "git+https://github.com/deathbreakfast/chronon?branch=agent%2Fcj-app-shards#e2160fac192c8e3baa6c1effd3d905a58124daf6"
 dependencies = [
  "async-trait",
  "chrono",
@@ -615,7 +615,7 @@ dependencies = [
 [[package]]
 name = "chronon-executor"
 version = "0.1.4"
-source = "git+https://github.com/deathbreakfast/chronon?branch=main#a6a837e8597423fa4bddfa807eb6540fda23078d"
+source = "git+https://github.com/deathbreakfast/chronon?branch=agent%2Fcj-app-shards#e2160fac192c8e3baa6c1effd3d905a58124daf6"
 dependencies = [
  "chrono",
  "chronon-core",
@@ -630,7 +630,7 @@ dependencies = [
 [[package]]
 name = "chronon-scheduler"
 version = "0.1.4"
-source = "git+https://github.com/deathbreakfast/chronon?branch=main#a6a837e8597423fa4bddfa807eb6540fda23078d"
+source = "git+https://github.com/deathbreakfast/chronon?branch=agent%2Fcj-app-shards#e2160fac192c8e3baa6c1effd3d905a58124daf6"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -648,7 +648,7 @@ dependencies = [
 [[package]]
 name = "chronon-telemetry"
 version = "0.1.4"
-source = "git+https://github.com/deathbreakfast/chronon?branch=main#a6a837e8597423fa4bddfa807eb6540fda23078d"
+source = "git+https://github.com/deathbreakfast/chronon?branch=agent%2Fcj-app-shards#e2160fac192c8e3baa6c1effd3d905a58124daf6"
 dependencies = [
  "parking_lot",
  "tracing",
