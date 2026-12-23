@@ -976,6 +976,8 @@ async fn seed_child_sets(local: &LocalBackend, valence: &Valence) -> anyhow::Res
     child.enabled = true;
     child.script_sig_hash = "e2e-sig".into();
     child.concurrency = 5;
+    // Children past the five slots wait for one, so the job queues when busy.
+    child.on_busy = OnBusy::Queue;
     child.params_json =
         serde_json::json!({"part": "{child.index}", "parts": "{child.count}", "batch_size": 500});
     child.set_child_policy(&ChildPolicy::default());
