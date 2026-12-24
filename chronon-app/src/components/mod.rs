@@ -22,7 +22,7 @@ pub use help::{ChrononHelpColumnHeader, ChrononHelpSectionHeader};
 pub use job_pool_select::JobPoolSelect;
 pub use job_status_badge::JobStatusBadge;
 pub use jobs_data_table::JobsDataTable;
-pub use list_load::{ListLoad, ListLoadError};
+pub use list_load::ListLoadErrorView;
 pub use param_binding::{
     build_params_with_bindings, seed_bindings, Bindings, ParamBinding, ParamBindingFields,
 };

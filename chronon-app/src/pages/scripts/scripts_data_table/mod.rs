@@ -10,7 +10,7 @@ use orbital::primitives::{
     MessageBarIntent, PagingMode,
 };
 
-use crate::components::{ListLoad, ListLoadError};
+use crate::components::ListLoadErrorView;
 use columns::scripts_table_columns;
 use fetcher::{build_scripts_fetcher, SCRIPTS_TABLE_PAGE_SIZE};
 
@@ -21,9 +21,8 @@ pub fn ScriptsDataTable(
     #[prop(default = false)]
     fill_height: bool,
 ) -> impl IntoView {
-    let load = ListLoad::new();
     let data_source = DataTableSource::Server {
-        fetcher: load.wrap(build_scripts_fetcher()),
+        fetcher: build_scripts_fetcher(),
         page_size: SCRIPTS_TABLE_PAGE_SIZE,
     };
 
@@ -50,24 +49,23 @@ pub fn ScriptsDataTable(
                     column_hide: false,
                     show_table_grid: true,
                 }
-                refresh_signal=Signal::from(load.refresh)
             >
                 <DataTableEmptyView slot>
-                    <ListLoadError load=load what="scripts" fallback=ViewFn::from(|| view! {
+                    {view! {
                         <MessageBar intent=MessageBarIntent::Info>
                             "No scripts yet. A developer registers one in the site's code with #[chronon_coordinator_macros::script], and it shows up here ready to schedule."
                         </MessageBar>
-                    }) />
+                    }}
                 </DataTableEmptyView>
                 <DataTableNoResultsView slot>
-                    <ListLoadError load=load what="scripts" fallback=ViewFn::from(|| view! {
+                    {view! {
                         <MessageBar intent=MessageBarIntent::Info>
                             "No scripts match your search or filters. Clear them to see every script."
                         </MessageBar>
-                    }) />
+                    }}
                 </DataTableNoResultsView>
                 <DataTableErrorView slot>
-                    <ListLoadError load=load what="scripts" fallback=ViewFn::from(|| ()) />
+                    <ListLoadErrorView what="scripts" />
                 </DataTableErrorView>
             </DataTable>
         </div>

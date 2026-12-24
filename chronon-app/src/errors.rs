@@ -240,6 +240,12 @@ pub fn friendly_error(err: &ServerFnError) -> FriendlyError {
     friendly(&classify(&err.to_string()), None)
 }
 
+/// [`friendly_error`] for a message already stripped of its server-function prefix.
+#[must_use]
+pub fn friendly_message(raw: &str) -> FriendlyError {
+    friendly(&classify(raw), None)
+}
+
 /// Like [`friendly_error`], naming the job and its owners in a permission error.
 #[must_use]
 pub fn friendly_job_error(err: &ServerFnError, job: &Job) -> FriendlyError {
