@@ -21,14 +21,14 @@ use orbital::components::{
 use orbital::primitives::{
     Badge, BadgeAppearance, BadgeColor, Button, ButtonAppearance, Code, ColumnType, DataTable,
     DataTableColumnDef, DataTableEmptyView, DataTableErrorView, DataTableEvents,
-    DataTableHeaderChromeConfig, DataTableNoResultsView, DataTableSource, DataTableToolbarConfig,
-    Flex, Grid, GridConfig, GridItem, MessageBar, MessageBarActions, MessageBarBody,
-    MessageBarIntent, MessageBarTitle, PageFetcher, PagingMode, ProgressBar,
+    DataTableHeaderChromeConfig, DataTableSource, DataTableToolbarConfig, Flex, Grid, GridConfig,
+    GridItem, MessageBar, MessageBarActions, MessageBarBody, MessageBarIntent, MessageBarTitle,
+    PageFetcher, PagingMode, ProgressBar,
 };
 use orbital_data::{DataRecord, DataValue};
 use orbital_paging::{Page, PageRequest};
 
-use crate::components::{ListLoad, ListLoadError, RunStatusBadge};
+use crate::components::{ListLoadErrorView, RunStatusBadge};
 use crate::errors::FriendlyError;
 use crate::live::{chronon_run_event_matches_job, ChrononJobRunSubscription};
 use crate::server::{
@@ -466,12 +466,11 @@ fn ShardTable(run_id: String, refresh: Signal<u32>) -> impl IntoView {
             NavigateOptions::default(),
         );
     });
-    let load = ListLoad::new();
     let data_source = DataTableSource::Server {
-        fetcher: load.wrap(shards_fetcher(run_id)),
+        fetcher: shards_fetcher(run_id),
         page_size: SHARDS_PAGE_SIZE,
     };
-    let table_refresh = Signal::derive(move || refresh.get().wrapping_add(load.refresh.get()));
+    let table_refresh = Signal::derive(move || refresh.get());
     let events = DataTableEvents {
         on_row_click: Some(on_row_click),
         ..Default::default()
@@ -503,17 +502,14 @@ fn ShardTable(run_id: String, refresh: Signal<u32>) -> impl IntoView {
                 refresh_signal=table_refresh
             >
                 <DataTableEmptyView slot>
-                    <ListLoadError load=load what="shards" fallback=ViewFn::from(|| view! {
+                    {view! {
                         <MessageBar intent=MessageBarIntent::Info>
                             <MessageBarBody>"No shards yet. The first ones start when a slot is free."</MessageBarBody>
                         </MessageBar>
-                    }) />
+                    }}
                 </DataTableEmptyView>
-                <DataTableNoResultsView slot>
-                    <ListLoadError load=load what="shards" fallback=ViewFn::from(|| ()) />
-                </DataTableNoResultsView>
                 <DataTableErrorView slot>
-                    <ListLoadError load=load what="shards" fallback=ViewFn::from(|| ()) />
+                    <ListLoadErrorView what="shards" />
                 </DataTableErrorView>
             </DataTable>
         </div>

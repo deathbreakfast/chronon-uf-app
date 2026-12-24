@@ -15,7 +15,7 @@ use orbital::primitives::{
 };
 use turf::inline_style_sheet_values;
 
-use crate::components::{ListLoad, ListLoadError};
+use crate::components::ListLoadErrorView;
 use crate::server::JobsShow;
 use columns::jobs_table_columns;
 use fetcher::{build_jobs_fetcher, JOBS_TABLE_PAGE_SIZE};
@@ -23,7 +23,7 @@ use fetcher::{build_jobs_fetcher, JOBS_TABLE_PAGE_SIZE};
 /// The `?show=` order and the Show select's value. Changing the select writes `?show=`;
 /// changing `?show=` refetches the table in place, so it stays mounted.
 fn use_jobs_show(
-    load: ListLoad,
+    refresh: RwSignal<u32>,
     navigate: impl Fn(&str, NavigateOptions) + Clone + 'static,
 ) -> (Memo<JobsShow>, RwSignal<String>) {
     let query = use_query_map();
@@ -32,7 +32,7 @@ fn use_jobs_show(
     Effect::new(move |previous: Option<JobsShow>| {
         let now = show.get();
         if previous.is_some_and(|p| p != now) {
-            load.retry();
+            refresh.update(|n| *n = n.wrapping_add(1));
         }
         now
     });
@@ -84,8 +84,8 @@ pub fn JobsDataTable(
     can_create: Signal<bool>,
 ) -> impl IntoView {
     let navigate = use_navigate();
-    let load = ListLoad::new();
-    let (show, picked) = use_jobs_show(load, navigate.clone());
+    let refresh = RwSignal::new(0u32);
+    let (show, picked) = use_jobs_show(refresh, navigate.clone());
 
     let on_row_click = Callback::new(move |(id,): (String,)| {
         navigate(
@@ -95,7 +95,7 @@ pub fn JobsDataTable(
     });
 
     let data_source = DataTableSource::Server {
-        fetcher: load.wrap(build_jobs_fetcher(show.into())),
+        fetcher: build_jobs_fetcher(show.into()),
         page_size: JOBS_TABLE_PAGE_SIZE,
     };
 
@@ -128,7 +128,7 @@ pub fn JobsDataTable(
                     column_hide: false,
                     show_table_grid: true,
                 }
-                refresh_signal=Signal::from(load.refresh)
+                refresh_signal=Signal::from(refresh)
                 events=DataTableEvents {
                     on_row_click: Some(on_row_click),
                     ..Default::default()
@@ -138,7 +138,7 @@ pub fn JobsDataTable(
                     <JobsShowSelect picked=picked />
                 </DataTableToolbarEnd>
                 <DataTableEmptyView slot>
-                    <ListLoadError load=load what="jobs" fallback=ViewFn::from(move || view! {
+                    {view! {
                     <div data-testid="jobs-empty-state">
                         <EmptyState
                             message=if show.get_untracked() == JobsShow::OnlyYours { "None of your teams own a job yet" } else { "No jobs yet" }
@@ -159,17 +159,17 @@ pub fn JobsDataTable(
                             </EmptyStateCallToAction>
                         </EmptyState>
                     </div>
-                    }) />
+                    }}
                 </DataTableEmptyView>
                 <DataTableNoResultsView slot>
-                    <ListLoadError load=load what="jobs" fallback=ViewFn::from(|| view! {
+                    {view! {
                         <MessageBar intent=MessageBarIntent::Info>
                             "No jobs match your search or filters. Clear them to see every job."
                         </MessageBar>
-                    }) />
+                    }}
                 </DataTableNoResultsView>
                 <DataTableErrorView slot>
-                    <ListLoadError load=load what="jobs" fallback=ViewFn::from(|| ()) />
+                    <ListLoadErrorView what="jobs" />
                 </DataTableErrorView>
             </DataTable>
         </div>

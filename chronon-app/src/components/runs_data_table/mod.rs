@@ -16,7 +16,7 @@ use orbital::primitives::{
 };
 use turf::inline_style_sheet_values;
 
-use crate::components::{chronon_card_content, ListLoad, ListLoadError};
+use crate::components::{chronon_card_content, ListLoadErrorView};
 use columns::runs_table_columns;
 use fetcher::{build_runs_fetcher, RUNS_TABLE_PAGE_SIZE};
 pub use filters::{RunsTableFilterBar, RunsTableFilterState};
@@ -89,9 +89,8 @@ pub fn RunsDataTable(
         );
     });
 
-    let load = ListLoad::new();
     let data_source = DataTableSource::Server {
-        fetcher: load.wrap(build_runs_fetcher(scope, filters)),
+        fetcher: build_runs_fetcher(scope, filters),
         page_size,
     };
     // The empty view names the range it looked at.
@@ -135,12 +134,8 @@ pub fn RunsDataTable(
             }
         });
     }
-    let table_refresh = Signal::derive(move || {
-        external_refresh
-            .get()
-            .wrapping_add(filter_bump.get())
-            .wrapping_add(load.refresh.get())
-    });
+    let table_refresh =
+        Signal::derive(move || external_refresh.get().wrapping_add(filter_bump.get()));
     let filter_bar = filters.map(|filters| {
         view! { <RunsTableFilterBar filters=filters show_job=show_job_filter /> }
     });
@@ -155,7 +150,6 @@ pub fn RunsDataTable(
             show_job_column=chrome.show_job_column
             on_row_click=on_row_click
             table_refresh=table_refresh
-            load=load
             empty_text=empty_text
             card_content_style=card_content_style.to_string()
             style_sheet=style_sheet.to_string()
@@ -201,7 +195,6 @@ fn RunsFilledDataTable(
     show_job_column: bool,
     on_row_click: Callback<(String,)>,
     table_refresh: Signal<u32>,
-    load: ListLoad,
     empty_text: Signal<String>,
     card_content_style: String,
     style_sheet: String,
@@ -245,19 +238,19 @@ fn RunsFilledDataTable(
                     refresh_signal=table_refresh
                 >
                     <DataTableEmptyView slot>
-                        <ListLoadError load=load what="runs" fallback=ViewFn::from(move || view! {
+                        {view! {
                             <MessageBar intent=MessageBarIntent::Info>{empty_text}</MessageBar>
-                        }) />
+                        }}
                     </DataTableEmptyView>
                     <DataTableNoResultsView slot>
-                        <ListLoadError load=load what="runs" fallback=ViewFn::from(|| view! {
+                        {view! {
                             <MessageBar intent=MessageBarIntent::Info>
                                 "No runs match your search or filters. Widen the time range or clear the filters."
                             </MessageBar>
-                        }) />
+                        }}
                     </DataTableNoResultsView>
                     <DataTableErrorView slot>
-                        <ListLoadError load=load what="runs" fallback=ViewFn::from(|| ()) />
+                        <ListLoadErrorView what="runs" />
                     </DataTableErrorView>
                 </DataTable>
             </div>
@@ -282,19 +275,19 @@ fn RunsFilledDataTable(
                     refresh_signal=table_refresh
                 >
                     <DataTableEmptyView slot>
-                        <ListLoadError load=load what="runs" fallback=ViewFn::from(move || view! {
+                        {view! {
                             <MessageBar intent=MessageBarIntent::Info>{empty_text}</MessageBar>
-                        }) />
+                        }}
                     </DataTableEmptyView>
                     <DataTableNoResultsView slot>
-                        <ListLoadError load=load what="runs" fallback=ViewFn::from(|| view! {
+                        {view! {
                             <MessageBar intent=MessageBarIntent::Info>
                                 "No runs match your search or filters. Widen the time range or clear the filters."
                             </MessageBar>
-                        }) />
+                        }}
                     </DataTableNoResultsView>
                     <DataTableErrorView slot>
-                        <ListLoadError load=load what="runs" fallback=ViewFn::from(|| ()) />
+                        <ListLoadErrorView what="runs" />
                     </DataTableErrorView>
                 </DataTable>
             </div>

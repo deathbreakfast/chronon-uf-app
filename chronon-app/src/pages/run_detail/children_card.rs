@@ -28,7 +28,7 @@ use orbital::primitives::{
 use orbital_data::{DataRecord, DataValue};
 use orbital_paging::{Page, PageRequest};
 
-use crate::components::{ListLoad, ListLoadError, RunStatusBadge};
+use crate::components::{ListLoadErrorView, RunStatusBadge};
 use crate::server::{list_child_sets, list_set_runs, ChildFilter, ChildRunRow, ChildSetSummary};
 use crate::RunStatus;
 
@@ -143,9 +143,8 @@ fn ChildrenTable(set_id: String, refresh: Signal<u32>) -> impl IntoView {
         );
     });
     let filter = RwSignal::new(ChildFilter::All.key().to_string());
-    let load = ListLoad::new();
     let source = DataTableSource::Server {
-        fetcher: load.wrap(children_fetcher(set_id, filter)),
+        fetcher: children_fetcher(set_id, filter),
         page_size: CHILDREN_PAGE_SIZE,
     };
     // A new filter refetches the same table; the table stays mounted.
@@ -156,12 +155,7 @@ fn ChildrenTable(set_id: String, refresh: Signal<u32>) -> impl IntoView {
             filter_bump.update(|n| *n = n.wrapping_add(1));
         }
     });
-    let table_refresh = Signal::derive(move || {
-        refresh
-            .get()
-            .wrapping_add(filter_bump.get())
-            .wrapping_add(load.refresh.get())
-    });
+    let table_refresh = Signal::derive(move || refresh.get().wrapping_add(filter_bump.get()));
     let events = DataTableEvents {
         on_row_click: Some(on_row_click),
         ..Default::default()
@@ -202,17 +196,17 @@ fn ChildrenTable(set_id: String, refresh: Signal<u32>) -> impl IntoView {
                     refresh_signal=table_refresh
                 >
                     <DataTableEmptyView slot>
-                        <ListLoadError load=load what="children" fallback=ViewFn::from(|| view! {
+                        {view! {
                             <MessageBar intent=MessageBarIntent::Info>"No children in this set yet."</MessageBar>
-                        }) />
+                        }}
                     </DataTableEmptyView>
                     <DataTableNoResultsView slot>
-                        <ListLoadError load=load what="children" fallback=ViewFn::from(|| view! {
+                        {view! {
                             <MessageBar intent=MessageBarIntent::Info>"No children have that result. Pick Any result to see them all."</MessageBar>
-                        }) />
+                        }}
                     </DataTableNoResultsView>
                     <DataTableErrorView slot>
-                        <ListLoadError load=load what="children" fallback=ViewFn::from(|| ()) />
+                        <ListLoadErrorView what="children" />
                     </DataTableErrorView>
                 </DataTable>
             </div>
