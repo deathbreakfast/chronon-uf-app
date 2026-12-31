@@ -235,8 +235,14 @@ pub async fn get_job(
     let held = held_on(&job).await;
     let runs = super::runs::scan_runs(backend, Some(&job.job_id)).await?;
     let schedule_text = super::children::schedule_text_with_parent(backend, &job).await;
+    let owner = job.actor_json.clone();
     let mut job = job_for_reader(with_last_run(job, &runs), held);
     job.schedule_text = schedule_text;
+    let valence = ctx
+        .valence()
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    let names = actor_display_names(&valence, [&owner]).await;
+    job.owner_label = chronon_backend::actor_label_named(&owner, &names);
     job.yours = is_owned(&job, &owned_job_ids(&ctx).await);
     job.owner_team = owner_label(&job).await;
     Ok(Some(job))
