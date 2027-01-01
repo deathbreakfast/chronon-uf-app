@@ -3,11 +3,12 @@ use leptos::prelude::*;
 use orbital::components::{Caption1, SpacingSize, Title3};
 use orbital::primitives::{
     Button, ButtonAppearance, Flex, FlexAlign, FlexJustify, FlexWrap, Menu, MenuItem, MenuTrigger,
+    Timestamp,
 };
 
 use uf_product::access::DeniedActionButton;
 
-use crate::components::JobStatusBadge;
+use crate::components::{JobStatusBadge, RunStatusBadge};
 use crate::server::JobStatus;
 
 use super::super::loaded::JobPageCtx;
@@ -58,6 +59,32 @@ pub fn JobDetailHeader(
             }
         })
     };
+    // Last run: status, time and attempts, or "Hasn't run yet". Readers without View
+    // get no runs from the server, so the line stays hidden for them.
+    let last_run = move || {
+        let (at, status, attempts) = job.with(|j| {
+            (
+                j.last_run_at.clone(),
+                j.last_run_status,
+                j.last_run_attempts.filter(|n| *n > 1),
+            )
+        });
+        let detail = match (status, at) {
+            (None, None) => view! { <Caption1>"Hasn't run yet"</Caption1> }.into_any(),
+            (status, at) => view! {
+                {status.map(|status| view! { <RunStatusBadge status=status /> })}
+                {at.map(|at| view! { <Timestamp value=at /> })}
+                {attempts.map(|n| view! { <Caption1>{format!("· {n} attempts")}</Caption1> })}
+            }
+            .into_any(),
+        };
+        view! {
+            <Flex align=FlexAlign::Center gap=SpacingSize::Size80.flex_gap() attr:data-testid="job-header-last-run">
+                <Caption1>"Last run"</Caption1>
+                {detail}
+            </Flex>
+        }
+    };
     let on_more = move |value: String| match value.as_str() {
         "edit-schedule" => ctx.schedule_dialog_open.set(true),
         "edit-config" => on_edit.run(()),
@@ -73,6 +100,7 @@ pub fn JobDetailHeader(
                         {move || view! { <JobStatusBadge status=status.get() /> }}
                     </Flex>
                     <Caption1 attr:data-testid="job-header-caption">{caption}</Caption1>
+                    <Show when=move || access.get().can_view>{last_run}</Show>
                 </Flex>
 
                 <Flex align=FlexAlign::Center gap=SpacingSize::Size80.flex_gap()>

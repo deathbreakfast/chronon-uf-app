@@ -273,6 +273,21 @@ impl LocalBackend {
             .push((job.job_id.clone(), revision));
     }
 
+    /// The owner a saved job keeps, by production's rule (`chronon-uf-embedded`): a
+    /// platform or System job keeps its actor, so an admin's edit doesn't rebind it to
+    /// them; any other job (and a new one) takes the saver's actor.
+    fn actor_on_save(
+        existing: Option<&Job>,
+        valence: &Valence,
+    ) -> ChrononResult<serde_json::Value> {
+        match existing {
+            Some(e) if validate_external_job_actor_json(&e.actor_json).is_err() => {
+                Ok(e.actor_json.clone())
+            }
+            _ => chronon_coordinator::snapshot_actor_json(valence),
+        }
+    }
+
     fn store_job(&self, job: Job) {
         let mut jobs = self.jobs.lock().expect("local backend lock");
         if let Some(existing) = jobs
@@ -412,8 +427,11 @@ impl ChrononCoordinatorBackend for LocalBackend {
 
     async fn upsert_job_with_valence(&self, valence: &Valence, mut job: Job) -> ChrononResult<()> {
         LAB_CURSORS.validate(&job)?;
-        snapshot_job_actor_from_valence(&mut job, valence)?;
-        if self.get_job(&job.job_id).await.is_none() {
+        let existing = self.get_job(&job.job_id).await;
+        if existing.is_some() {
+            job.actor_json = Self::actor_on_save(existing.as_ref(), valence)?;
+        } else {
+            snapshot_job_actor_from_valence(&mut job, valence)?;
             job.current_revision = job.current_revision.max(1);
             self.append_revision(&job, job.actor_json.clone());
         }
@@ -517,15 +535,14 @@ impl ChrononCoordinatorBackend for LocalBackend {
         job_id: &str,
         updated: Job,
     ) -> ChrononResult<()> {
-        // Like the Chronon store: the owner stays, the revision is the one the caller
-        // counted up (`apply_update_payload_to_job`), and history records a revision,
-        // with who saved it, only when that number changed.
+        // Like production: a platform job keeps its owner and a user job takes the
+        // saver's actor (`actor_on_save`). The revision is the one the caller counted up
+        // (`apply_update_payload_to_job`), and history records a revision, with who saved
+        // it, only when that number changed.
         LAB_CURSORS.validate(&updated)?;
         let mut updated = updated;
         let existing = self.get_job(job_id).await;
-        if let Some(existing) = &existing {
-            updated.actor_json.clone_from(&existing.actor_json);
-        }
+        updated.actor_json = Self::actor_on_save(existing.as_ref(), valence)?;
         if existing.is_none_or(|e| e.current_revision != updated.current_revision) {
             let changed_by = chronon_coordinator::snapshot_actor_json(valence)?;
             self.append_revision(&updated, changed_by);

@@ -40,6 +40,31 @@ test.describe("pw-chronon-jobs", () => {
     await expect(cell).not.toContainText("\u2014");
   });
 
+  test("pw-chronon-jobs-happy-job-page-last-run", async ({ page }) => {
+    const seeded = await seedAuth(page, "admin");
+    await page.goto(`/chronon/jobs/${encodeURIComponent(seeded.fixtures.purge_job_id)}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await waitForHydrated(page);
+    // The purge fixture's newest run failed, so the header's Last run says so.
+    const lastRun = page.getByTestId("job-header-last-run");
+    await expect(lastRun).toContainText("Last run", { timeout: 60_000 });
+    await expect(lastRun).toContainText("Failed");
+    await expect(lastRun).not.toContainText("Hasn't run yet");
+  });
+
+  test("pw-chronon-jobs-happy-owner-display-name", async ({ page }) => {
+    const seeded = await seedAuth(page, "admin");
+    await page.goto(`/chronon/jobs/${encodeURIComponent(seeded.fixtures.job_id)}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await waitForHydrated(page);
+    // The lab's admin made the fixture job; the caption names them by their profile.
+    await expect(page.getByTestId("job-header-caption")).toContainText("Owner: Ada Admin", {
+      timeout: 60_000,
+    });
+  });
+
   test("pw-chronon-jobs-sad-outsider-sees-schedule-not-runs", async ({ page }) => {
     const seeded = await seedAuth(page, "outsider");
     await page.goto(`/chronon/jobs/${encodeURIComponent(seeded.fixtures.job_id)}`, {

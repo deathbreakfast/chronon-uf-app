@@ -7,8 +7,10 @@
 
 use chronon_coordinator::{Job, ScheduleKind};
 use chronon_uf_app_e2e::{
-    e2e_admin_valence, e2e_chronon_backend, e2e_fixtures, e2e_registry, init_e2e_valence,
+    e2e_admin_valence, e2e_chronon_backend, e2e_fixtures, e2e_registry, e2e_system_valence,
+    init_e2e_valence,
 };
+use valence::Actor;
 
 #[tokio::test]
 async fn coordinator_list_seeded_job_happy_path() {
@@ -104,5 +106,66 @@ async fn script_registry_contains_e2e_echo_happy_path() {
     assert!(
         registry.get("__no_such_script__").is_none(),
         "unknown script must be absent"
+    );
+}
+
+/// Saves a new manual job as `creator`, then saves it again as `editor`, and returns the
+/// owner (`actor_json`) the second save left.
+async fn owner_after_edit(
+    name: &str,
+    creator: &valence::Valence,
+    editor: &valence::Valence,
+) -> serde_json::Value {
+    init_e2e_valence().await;
+    let backend = e2e_chronon_backend();
+    let mut job = Job::new(name, "e2e_echo");
+    job.schedule_kind = ScheduleKind::Manual;
+    job.script_sig_hash = "e2e-sig".into();
+    let job_id = job.job_id.clone();
+    backend
+        .upsert_job_with_valence(creator, job)
+        .await
+        .expect("create");
+    let mut edited = backend.get_job(&job_id).await.expect("created job");
+    edited.params_json = serde_json::json!({"edited": true});
+    backend
+        .update_job_config_with_valence(editor, &job_id, edited)
+        .await
+        .expect("update");
+    backend
+        .get_job(&job_id)
+        .await
+        .expect("saved job")
+        .actor_json
+}
+
+#[tokio::test]
+async fn coordinator_update_rebinds_user_job_to_editor_happy_path() {
+    init_e2e_valence().await;
+    let kenji = e2e_system_valence().with_actor(Actor::User {
+        user_id: "kenji".into(),
+    });
+    let owner = owner_after_edit("e2e-boundary-owner-user", &e2e_admin_valence(), &kenji).await;
+    assert_eq!(
+        owner
+            .pointer("/User/user_id")
+            .and_then(serde_json::Value::as_str),
+        Some("kenji"),
+        "a user job takes the editor's actor: {owner}"
+    );
+}
+
+#[tokio::test]
+async fn coordinator_update_keeps_system_owner_sad_path() {
+    init_e2e_valence().await;
+    let owner = owner_after_edit(
+        "e2e-boundary-owner-system",
+        &e2e_system_valence(),
+        &e2e_admin_valence(),
+    )
+    .await;
+    assert!(
+        owner.get("System").is_some(),
+        "a platform job stays System after an admin's edit: {owner}"
     );
 }
